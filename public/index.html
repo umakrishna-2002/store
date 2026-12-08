@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f4e3d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Prakriti Organics • Organic Grains, Pulses &amp; Millets</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <button id="menu-btn" class="icon-btn" aria-label="Open menu" type="button">☰</button>
+      <div class="brand-wrap">
+        <span class="brand-title" data-i18n="store_name">Prakriti Organics</span>
+        <span class="brand-sub" data-i18n="store_tagline">Grains • Pulses • Millets</span>
+      </div>
+      <button id="lang-toggle" class="lang-btn" type="button">
+        EN | తెలుగు
+      </button>
+    </header>
+
+    <!-- Collapsible Sidebar Overlay & Drawer -->
+    <div id="sidebar-backdrop" class="backdrop hidden"></div>
+    <aside id="sidebar" class="sidebar" aria-label="Role navigation">
+      <div class="sidebar-header">
+        <div>
+          <div class="sidebar-brand" data-i18n="store_name">Prakriti Organics</div>
+          <div class="sidebar-phase" data-i18n="phase_badge">Phase 1 • Demo Mode</div>
+        </div>
+        <button id="close-sidebar-btn" class="icon-btn" aria-label="Close menu" type="button">✕</button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-label" data-i18n="nav_customer">Customer</div>
+        <button class="nav-item active" data-view="shop" type="button">
+          <span class="nav-icon">🌾</span>
+          <span data-i18n="nav_shop">Shop</span>
+        </button>
+        <button class="nav-item" data-view="orders" type="button">
+          <span class="nav-icon">📦</span>
+          <span data-i18n="nav_orders">My Orders / Track</span>
+        </button>
+
+        <div class="nav-section-label" data-i18n="nav_store_ops">Store Operations</div>
+        <button class="nav-item" data-view="admin" type="button">
+          <span class="nav-icon">🏪</span>
+          <span data-i18n="nav_admin">Seller / Admin</span>
+          <span id="sidebar-admin-badge" class="badge-pill hidden">0</span>
+        </button>
+        <button class="nav-item" data-view="delivery" type="button">
+          <span class="nav-icon">🛵</span>
+          <span data-i18n="nav_delivery">Delivery View</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <small data-i18n="delivery_rule_short">Free delivery above ₹500 • ₹40 below</small>
+      </div>
+    </aside>
+
+    <!-- Main Content Views -->
+    <main class="app-main">
+      <!-- VIEW 1: Customer Storefront -->
+      <section id="view-shop" class="view active">
+        <div class="promo-strip" data-i18n="free_delivery_banner">
+          🚚 Free door delivery on orders above ₹500 (₹40 below)
+        </div>
+
+        <div class="search-wrap">
+          <label for="search-input" class="sr-only" data-i18n="search_placeholder">Search millets, dal, rice...</label>
+          <input
+            id="search-input"
+            class="input"
+            type="search"
+            placeholder="Search millets, dal, rice..."
+            data-i18n-placeholder="search_placeholder"
+          />
+        </div>
+
+        <div id="category-pills" class="pill-row">
+          <button class="pill active" data-category="all" data-i18n="cat_all" type="button">All</button>
+          <button class="pill" data-category="grains" data-i18n="cat_grains" type="button">Grains</button>
+          <button class="pill" data-category="pulses" data-i18n="cat_pulses" type="button">Pulses</button>
+          <button class="pill" data-category="millets" data-i18n="cat_millets" type="button">Millets</button>
+        </div>
+
+        <div id="product-grid" class="product-list">
+          <!-- Rendered by js/shop.js -->
+        </div>
+      </section>
+
+      <!-- VIEW 2: Customer Order Tracker -->
+      <section id="view-orders" class="view">
+        <div class="section-head">
+          <h2 data-i18n="orders_title">My Orders &amp; Tracking</h2>
+          <button class="btn btn-outline btn-sm" data-go-view="shop" type="button">
+            🏠 <span data-i18n="home_btn">Home</span>
+          </button>
+        </div>
+
+        <div class="track-box">
+          <label for="track-order-input" class="sr-only" data-i18n="track_placeholder">Enter Order ID (e.g. ORG-1001)</label>
+          <input
+            id="track-order-input"
+            class="input"
+            type="text"
+            placeholder="Enter Order ID (e.g. ORG-1001)"
+            data-i18n-placeholder="track_placeholder"
+          />
+          <button id="track-order-btn" class="btn btn-primary" data-i18n="track_btn" type="button">
+            Track
+          </button>
+        </div>
+
+        <div id="orders-list" class="card-stack">
+          <!-- Rendered by js/shop.js -->
+        </div>
+      </section>
+
+      <!-- VIEW 3: Seller / Admin Panel -->
+      <section id="view-admin" class="view">
+        <div class="section-head">
+          <h2 data-i18n="admin_title">Seller / Admin Panel</h2>
+        </div>
+
+        <div class="tab-bar">
+          <button class="tab-btn active" data-admin-tab="orders" type="button">
+            <span data-i18n="admin_tab_orders">Orders</span>
+            <span id="admin-orders-badge" class="badge-pill hidden">0</span>
+          </button>
+          <button class="tab-btn" data-admin-tab="products" data-i18n="admin_tab_products" type="button">
+            Products
+          </button>
+          <button class="tab-btn" data-admin-tab="areas" data-i18n="admin_tab_areas" type="button">
+            Areas
+          </button>
+        </div>
+
+        <div id="admin-orders-panel" class="admin-panel active"></div>
+        <div id="admin-products-panel" class="admin-panel"></div>
+        <div id="admin-areas-panel" class="admin-panel"></div>
+      </section>
+
+      <!-- VIEW 4: Delivery View -->
+      <section id="view-delivery" class="view">
+        <div class="section-head">
+          <h2 data-i18n="delivery_title">Out for Delivery</h2>
+          <span id="delivery-count" class="status-chip chip-delivery">0</span>
+        </div>
+
+        <div id="delivery-list" class="card-stack">
+          <!-- Rendered by js/delivery.js -->
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky Bottom Cart Bar -->
+    <div id="cart-bar" class="cart-bar hidden">
+      <div class="cart-bar-info">
+        <span id="cart-bar-items" class="cart-bar-count">0 items</span>
+        <span id="cart-bar-total" class="cart-bar-amount">₹0</span>
+      </div>
+      <button id="open-cart-btn" class="btn btn-accent" data-i18n="view_cart" type="button">
+        View Cart →
+      </button>
+    </div>
+
+    <!-- Slide-up Cart & Checkout Modal -->
+    <div id="modal-backdrop" class="backdrop hidden"></div>
+    <dialog id="checkout-modal" class="sheet-modal hidden" open aria-labelledby="checkout-modal-title">
+      <div class="sheet-header">
+        <h3 id="checkout-modal-title" data-i18n="cart_checkout_title">Your Cart &amp; Checkout</h3>
+        <button id="close-cart-btn" class="icon-btn" aria-label="Close cart" type="button">✕</button>
+      </div>
+      <div id="checkout-modal-body" class="sheet-body">
+        <!-- Rendered by js/shop.js -->
+      </div>
+    </dialog>
+
+    <!-- Toast Notification -->
+    <output id="toast" class="toast hidden" aria-live="polite"></output>
+  </div>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/shop.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

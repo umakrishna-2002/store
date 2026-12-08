@@ -1,0 +1,13 @@
+{
+  "name": "organic-store-app",
+  "version": "1.0.0",
+  "description": "Organic store web application with Playwright POM tests",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0"
+  }
+}
