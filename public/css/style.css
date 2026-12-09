@@ -590,11 +590,30 @@ body {
   font-weight: 700;
 }
 
-.chip-placed { background: #fff3e0; color: var(--warning); }
-.chip-confirmed { background: #e3f2fd; color: #1565c0; }
-.chip-delivery { background: #ede7f6; color: #5e35b1; }
-.chip-delivered { background: #e8f5e9; color: var(--success); }
-.chip-cancelled { background: #fdecea; color: var(--danger); }
+.chip-placed {
+  background: #fff3e0;
+  color: var(--warning);
+}
+
+.chip-confirmed {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+
+.chip-delivery {
+  background: #ede7f6;
+  color: #5e35b1;
+}
+
+.chip-delivered {
+  background: #e8f5e9;
+  color: var(--success);
+}
+
+.chip-cancelled {
+  background: #fdecea;
+  color: var(--danger);
+}
 
 /* Sticky Bottom Cart Bar */
 .cart-bar {
@@ -694,4 +713,200 @@ body {
   padding: 28px 16px;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+/* Seller / Admin & Delivery Cards */
+.chip-packed {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+
+.admin-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-order-id {
+  font-weight: 700;
+  color: var(--primary);
+  font-size: 0.94rem;
+}
+
+.admin-meta {
+  font-size: 0.82rem;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-items-list {
+  list-style: none;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.84rem;
+}
+
+.admin-items-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-form-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--shadow);
+}
+
+.admin-form-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+/* Seller Products Tab: 2-Column Product Cards */
+.admin-product-card {
+  gap: 8px;
+}
+
+.admin-thumb-upload {
+  position: relative;
+  cursor: pointer;
+}
+
+.thumb-cam-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  background: rgba(31, 78, 61, 0.85);
+  color: #fff;
+  font-size: 0.72rem;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.admin-file-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.admin-prod-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.admin-prod-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.admin-prod-inputs label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.admin-prod-inputs input {
+  width: 100%;
+  padding: 5px 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 0.82rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.admin-prod-inputs input:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.stock-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.stock-toggle input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+/* Seller Areas Tab */
+.admin-area-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+}
+
+.btn-danger-outline {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+
+.btn-danger-outline:hover {
+  background: #fdecea;
 }

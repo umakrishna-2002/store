@@ -1,0 +1,122 @@
+/* Phase 1: Delivery Partner View (Out for Delivery & Delivered cards) */
+(function () {
+  const deliveryList = document.getElementById('delivery-list');
+  const deliveryCount = document.getElementById('delivery-count');
+
+  let activeFilter = 'out_for_delivery';
+
+  function getAreaName(areaId) {
+    const area = window.Store.areas.find((a) => a.id === Number(areaId));
+    if (!area) return '—';
+    return window.I18N.pick(area, 'name');
+  }
+
+  function render() {
+    if (!deliveryList) return;
+    const t = window.I18N.t;
+    const pick = window.I18N.pick;
+
+    const outCount = window.Store.orders.filter((o) => o.status === 'out_for_delivery').length;
+    if (deliveryCount) {
+      deliveryCount.textContent = String(outCount);
+    }
+
+    const filtered = window.Store.orders.filter((o) => o.status === activeFilter);
+
+    const filterHtml = `
+      <div class="pill-row" id="delivery-filters">
+        <button
+          class="pill ${activeFilter === 'out_for_delivery' ? 'active' : ''}"
+          data-delivery-filter="out_for_delivery"
+          type="button"
+        >${t('status_out_for_delivery')} (${outCount})</button>
+        <button
+          class="pill ${activeFilter === 'delivered' ? 'active' : ''}"
+          data-delivery-filter="delivered"
+          type="button"
+        >${t('status_delivered')}</button>
+      </div>
+    `;
+
+    const cardsHtml =
+      filtered.length === 0
+        ? `<div class="empty-state">${t('no_deliveries')}</div>`
+        : filtered
+            .map((order) => {
+              const areaName = getAreaName(order.areaId);
+              const slotLabel = order.slot === 'evening' ? t('slot_evening') : t('slot_morning');
+              const isCod = order.paymentMethod === 'cod';
+              const payBadge = isCod
+                ? `<span class="status-chip chip-placed">${t('collect_cash')}: ₹${order.total}</span>`
+                : `<span class="status-chip chip-delivered">${t('paid_online')} (₹${order.total})</span>`;
+
+              const itemsHtml = order.items
+                .map(
+                  (item) => `
+                  <li>
+                    <span>${pick(item, 'name')} (${item.weight}) × ${item.qty}</span>
+                    <strong>₹${item.price * item.qty}</strong>
+                  </li>`
+                )
+                .join('');
+
+              const actionBtn =
+                order.status === 'out_for_delivery'
+                  ? `<button class="btn btn-primary btn-sm" data-deliver-id="${order.id}" type="button">${t('mark_delivered')}</button>`
+                  : `<span class="status-chip chip-delivered">${t('status_delivered')}</span>`;
+
+              return `
+                <article class="admin-card" data-delivery-order-id="${order.id}">
+                  <div class="admin-card-head">
+                    <span class="admin-order-id">${order.id}</span>
+                    ${payBadge}
+                  </div>
+                  <div class="admin-meta">
+                    <div><strong>${order.customerName}</strong> • ${order.phone}</div>
+                    <div>📍 <strong>${areaName}</strong></div>
+                    <div>${order.address}</div>
+                    <div>🕒 ${slotLabel}</div>
+                  </div>
+                  <ul class="admin-items-list">${itemsHtml}</ul>
+                  <div class="admin-card-footer">
+                    <a class="btn btn-outline btn-sm" href="tel:${order.phone}" style="text-decoration:none;">
+                      ${t('call_customer')}
+                    </a>
+                    ${actionBtn}
+                  </div>
+                </article>
+              `;
+            })
+            .join('');
+
+    deliveryList.innerHTML = filterHtml + cardsHtml;
+
+    deliveryList.querySelectorAll('[data-delivery-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.deliveryFilter;
+        render();
+      });
+    });
+
+    deliveryList.querySelectorAll('[data-deliver-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const orderId = btn.dataset.deliverId;
+        window.Store.updateOrderStatus(orderId, 'delivered');
+        if (window.AdminView && window.AdminView.updateBadges) {
+          window.AdminView.updateBadges();
+        }
+        render();
+        if (window.App && window.App.showToast) {
+          window.App.showToast(`${orderId} → ${t('status_delivered')}`);
+        }
+      });
+    });
+  }
+
+  window.addEventListener('langchange', render);
+  document.addEventListener('DOMContentLoaded', render);
+
+  window.DeliveryView = {
+    render
+  };
+})();
