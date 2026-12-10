@@ -23,6 +23,7 @@
       <button id="lang-toggle" class="lang-btn" type="button">
         EN | తెలుగు
       </button>
+      <button id="settings-btn" class="icon-btn" aria-label="My Profile" title="My Profile" type="button">👤</button>
     </header>
 
     <!-- Collapsible Sidebar Overlay & Drawer -->
@@ -36,15 +37,11 @@
         <button id="close-sidebar-btn" class="icon-btn" aria-label="Close menu" type="button">✕</button>
       </div>
 
-      <nav class="sidebar-nav">
+      <nav class="sidebar-nav" aria-label="Sidebar navigation">
         <div class="nav-section-label" data-i18n="nav_customer">Customer</div>
         <button class="nav-item active" data-view="shop" type="button">
           <span class="nav-icon">🌾</span>
           <span data-i18n="nav_shop">Shop</span>
-        </button>
-        <button class="nav-item" data-view="orders" type="button">
-          <span class="nav-icon">📦</span>
-          <span data-i18n="nav_orders">My Orders / Track</span>
         </button>
 
         <div class="nav-section-label" data-i18n="nav_store_ops">Store Operations</div>
@@ -68,21 +65,47 @@
     <main class="app-main">
       <!-- VIEW 1: Customer Storefront -->
       <section id="view-shop" class="view active">
-        <div class="promo-strip" data-i18n="free_delivery_banner">
-          🚚 Free door delivery on orders above ₹500 (₹40 below)
+        <div id="promo-strip" class="promo-strip">
+          <div id="promo-text" data-i18n="free_delivery_banner">
+            🚚 Free door delivery on orders above ₹500 (₹40 below)
+          </div>
+          <div class="promo-progress-track">
+            <div id="promo-progress-bar" class="promo-progress-bar"></div>
+          </div>
         </div>
 
-        <div class="search-wrap">
-          <label for="search-input" class="sr-only" data-i18n="search_placeholder">Search millets, dal, rice...</label>
-          <input id="search-input" class="input" type="search" placeholder="Search millets, dal, rice..."
-            data-i18n-placeholder="search_placeholder" />
+        <div class="hero-card">
+          <div class="hero-badge">🌿 100% Unpolished • Farm Direct</div>
+          <h1 class="hero-title">Pure <em>Organic</em> Harvest, Delivered Fresh</h1>
+          <div class="hero-mosaic">
+            <button class="mosaic-tile" data-quick-cat="millets" type="button">
+              <span>🌾</span>
+              <strong data-i18n="cat_millets">Millets</strong>
+            </button>
+            <button class="mosaic-tile" data-quick-cat="pulses" type="button">
+              <span>🫘</span>
+              <strong data-i18n="cat_pulses">Pulses</strong>
+            </button>
+            <button class="mosaic-tile" data-quick-cat="grains" type="button">
+              <span>🍚</span>
+              <strong data-i18n="cat_grains">Grains</strong>
+            </button>
+          </div>
         </div>
 
-        <div id="category-pills" class="pill-row">
-          <button class="pill active" data-category="all" data-i18n="cat_all" type="button">All</button>
-          <button class="pill" data-category="grains" data-i18n="cat_grains" type="button">Grains</button>
-          <button class="pill" data-category="pulses" data-i18n="cat_pulses" type="button">Pulses</button>
-          <button class="pill" data-category="millets" data-i18n="cat_millets" type="button">Millets</button>
+        <div class="shop-sticky-controls">
+          <div class="search-sort-row">
+            <div class="search-wrap">
+              <label for="search-input" class="sr-only" data-i18n="search_placeholder">Search millets, dal, rice...</label>
+              <input id="search-input" class="input" type="search" placeholder="Search millets, dal, rice..."
+                data-i18n-placeholder="search_placeholder" />
+            </div>
+            <select id="sort-select" class="input sort-select" aria-label="Sort products">
+              <option value="featured" data-i18n="sort_featured">Sort: Featured</option>
+              <option value="price-desc" data-i18n="sort_high_low">Price: High → Low</option>
+              <option value="price-asc" data-i18n="sort_low_high">Price: Low → High</option>
+            </select>
+          </div>
         </div>
 
         <div id="product-grid" class="product-list">
@@ -120,6 +143,8 @@
           <h2 data-i18n="admin_title">Seller / Admin Panel</h2>
         </div>
 
+        <div id="admin-kpi-strip" class="kpi-strip"></div>
+
         <div class="tab-bar">
           <button class="tab-btn active" data-admin-tab="orders" type="button">
             <span data-i18n="admin_tab_orders">Orders</span>
@@ -149,6 +174,17 @@
           <!-- Rendered by js/delivery.js -->
         </div>
       </section>
+
+      <!-- VIEW 5: Customer Profile -->
+      <section id="view-profile" class="view">
+        <div class="section-head">
+          <h2 data-i18n="settings_title">My Profile</h2>
+          <button id="close-profile-btn" class="icon-btn" aria-label="Close profile" title="Close" type="button">✕</button>
+        </div>
+        <div id="profile-content" class="card-stack">
+          <!-- Rendered by js/shop.js -->
+        </div>
+      </section>
     </main>
 
     <!-- Sticky Bottom Cart Bar -->
@@ -176,6 +212,49 @@
 
     <!-- Toast Notification -->
     <output id="toast" class="toast hidden" aria-live="polite"></output>
+
+    <!-- Bottom Category Tray (toggled from Categories button) -->
+    <div id="category-tray" class="category-tray hidden">
+      <div id="category-pills" class="pill-row">
+        <button class="pill active" data-category="all" data-i18n="cat_all" type="button">All</button>
+        <button class="pill" data-category="grains" data-i18n="cat_grains" type="button">Grains</button>
+        <button class="pill" data-category="pulses" data-i18n="cat_pulses" type="button">Pulses</button>
+        <button class="pill" data-category="millets" data-i18n="cat_millets" type="button">Millets</button>
+        <button class="pill" data-category="saved" data-i18n="cat_saved" type="button">❤️ Saved</button>
+      </div>
+    </div>
+
+    <!-- Customer Bottom Navigation (Home, Categories, Order Again) -->
+    <nav id="customer-bottom-nav" class="customer-bottom-nav" aria-label="Customer navigation">
+      <button id="bnav-home" class="cnav-btn active" type="button">
+        <span class="cnav-icon">🏠</span>
+        <span data-i18n="home_btn">Home</span>
+      </button>
+      <button id="bnav-categories" class="cnav-btn" type="button">
+        <span class="cnav-icon">🗂️</span>
+        <span data-i18n="bnav_categories">Categories</span>
+      </button>
+      <button id="bnav-order-again" class="cnav-btn" type="button">
+        <span class="cnav-icon">↻</span>
+        <span data-i18n="bnav_order_again">Order Again</span>
+      </button>
+    </nav>
+
+    <!-- Seller / Admin Bottom Navigation (Orders, Products, Areas) -->
+    <nav id="admin-bottom-nav" class="customer-bottom-nav hidden" aria-label="Seller navigation">
+      <button class="cnav-btn active" data-admin-bottom-tab="orders" type="button">
+        <span class="cnav-icon">📦</span>
+        <span data-i18n="admin_tab_orders">Orders</span>
+      </button>
+      <button class="cnav-btn" data-admin-bottom-tab="products" type="button">
+        <span class="cnav-icon">🌾</span>
+        <span data-i18n="admin_tab_products">Products</span>
+      </button>
+      <button class="cnav-btn" data-admin-bottom-tab="areas" type="button">
+        <span class="cnav-icon">📍</span>
+        <span data-i18n="admin_tab_areas">Areas</span>
+      </button>
+    </nav>
   </div>
 
   <script src="js/i18n.js"></script>

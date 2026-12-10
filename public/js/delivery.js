@@ -16,10 +16,22 @@
     const t = window.I18N.t;
     const pick = window.I18N.pick;
 
-    const outCount = window.Store.orders.filter((o) => o.status === 'out_for_delivery').length;
+    const outOrders = window.Store.orders.filter((o) => o.status === 'out_for_delivery');
+    const outCount = outOrders.length;
+    const codTotal = outOrders
+      .filter((o) => o.paymentMethod === 'cod')
+      .reduce((sum, o) => sum + Number(o.total || 0), 0);
+
     if (deliveryCount) {
       deliveryCount.textContent = String(outCount);
     }
+
+    const codBannerHtml = `
+      <div class="cod-summary-banner">
+        <span>💵 ${t('delivery_cod_total')}</span>
+        <strong>₹${codTotal}</strong>
+      </div>
+    `;
 
     const filtered = window.Store.orders.filter((o) => o.status === activeFilter);
 
@@ -79,9 +91,18 @@
                   </div>
                   <ul class="admin-items-list">${itemsHtml}</ul>
                   <div class="admin-card-footer">
-                    <a class="btn btn-outline btn-sm" href="tel:${order.phone}" style="text-decoration:none;">
-                      ${t('call_customer')}
-                    </a>
+                    <div class="admin-actions">
+                      <a class="btn btn-outline btn-sm" href="tel:${order.phone}" style="text-decoration:none;">
+                        ${t('call_customer')}
+                      </a>
+                      <a
+                        class="btn btn-outline btn-sm"
+                        href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${order.address}, ${areaName}`)}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style="text-decoration:none;"
+                      >${t('delivery_map_btn')}</a>
+                    </div>
                     ${actionBtn}
                   </div>
                 </article>
@@ -89,7 +110,7 @@
             })
             .join('');
 
-    deliveryList.innerHTML = filterHtml + cardsHtml;
+    deliveryList.innerHTML = codBannerHtml + filterHtml + cardsHtml;
 
     deliveryList.querySelectorAll('[data-delivery-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {

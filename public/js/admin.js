@@ -3,11 +3,13 @@
   const ordersPanel = document.getElementById('admin-orders-panel');
   const productsPanel = document.getElementById('admin-products-panel');
   const areasPanel = document.getElementById('admin-areas-panel');
+  const kpiStrip = document.getElementById('admin-kpi-strip');
   const adminOrdersBadge = document.getElementById('admin-orders-badge');
   const sidebarAdminBadge = document.getElementById('sidebar-admin-badge');
 
   let activeOrderFilter = 'all';
   let showAddProductForm = false;
+  let adminProductSearch = '';
   const selectedAdminWeights = {}; // { [productId]: weight }
 
   const STATUS_CHIP_CLASS = {
@@ -23,6 +25,36 @@
     const area = window.Store.areas.find((a) => a.id === Number(areaId));
     if (!area) return '—';
     return window.I18N.pick(area, 'name');
+  }
+
+  function renderKpiStrip() {
+    if (!kpiStrip) return;
+    const t = window.I18N.t;
+    const pendingCount = window.Store.orders.filter(
+      (o) => o.status === 'placed' || o.status === 'packed'
+    ).length;
+    const revenue = window.Store.orders
+      .filter((o) => o.status !== 'cancelled')
+      .reduce((sum, o) => sum + Number(o.total || 0), 0);
+    const lowStockCount = window.Store.products.reduce((count, p) => {
+      const lowVariants = p.variants.filter((v) => Number(v.stock) <= 5).length;
+      return count + lowVariants;
+    }, 0);
+
+    kpiStrip.innerHTML = `
+      <div class="kpi-tile">
+        <span class="kpi-value">${pendingCount}</span>
+        <span class="kpi-label">${t('kpi_pending')}</span>
+      </div>
+      <div class="kpi-tile">
+        <span class="kpi-value">₹${revenue}</span>
+        <span class="kpi-label">${t('kpi_revenue')}</span>
+      </div>
+      <div class="kpi-tile ${lowStockCount > 0 ? 'kpi-warn' : ''}">
+        <span class="kpi-value">${lowStockCount}</span>
+        <span class="kpi-label">${t('kpi_low_stock')}</span>
+      </div>
+    `;
   }
 
   function updateBadges() {
@@ -164,6 +196,7 @@
         const nextStatus = btn.dataset.orderAction;
         window.Store.updateOrderStatus(orderId, nextStatus);
         updateBadges();
+        renderKpiStrip();
         renderOrdersTab();
         if (window.App && window.App.showToast) {
           window.App.showToast(`${orderId} → ${t(`status_${nextStatus}`)}`);
@@ -205,7 +238,15 @@
       `
       : '';
 
-    const productsHtml = window.Store.products
+    const q = adminProductSearch.trim().toLowerCase();
+    const filteredProducts = window.Store.products.filter(
+      (p) =>
+        !q ||
+        p.name_en.toLowerCase().includes(q) ||
+        (p.name_te && p.name_te.toLowerCase().includes(q))
+    );
+
+    const productsHtml = filteredProducts
       .map((prod) => {
         if (!selectedAdminWeights[prod.id] && prod.variants.length > 0) {
           selectedAdminWeights[prod.id] = prod.variants[0].weight;
@@ -241,7 +282,10 @@
               <span class="thumb-cam-badge">📷</span>
               <input type="file" accept="image/*" class="prod-image-input sr-only" data-prod-id="${prod.id}" />
             </label>
-            <div class="product-name">${pick(prod, 'name')}</div>
+            <div class="product-name" style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+              <span>${pick(prod, 'name')}</span>
+              <button class="btn btn-danger-outline btn-xs delete-prod-btn" data-prod-id="${prod.id}" title="Delete product" type="button">🗑️</button>
+            </div>
             <label class="stock-toggle">
               <input type="checkbox" class="prod-stock-toggle" data-prod-id="${prod.id}" ${prod.inStock ? 'checked' : ''} />
               <span>${prod.inStock ? t('in_stock') : t('out_of_stock')}</span>
@@ -258,7 +302,11 @@
                   <input type="number" min="0" class="variant-stock-input" value="${variant.stock}" />
                 </label>
               </div>
-              <button class="btn btn-primary btn-sm save-variant-btn" style="width:100%;" type="button">${t('admin_save')}</button>
+              <div class="stock-quick-row">
+                <button class="btn btn-outline btn-xs quick-stock-btn" data-delta="-5" type="button">−5</button>
+                <button class="btn btn-outline btn-xs quick-stock-btn" data-delta="5" type="button">+5</button>
+                <button class="btn btn-primary btn-sm save-variant-btn" style="flex:1;" type="button">${t('admin_save')}</button>
+              </div>
             </div>
           </article>
         `;
@@ -266,12 +314,34 @@
       .join('');
 
     productsPanel.innerHTML = `
-      <div style="margin-bottom:12px;">
-        <button id="toggle-add-product-btn" class="btn btn-primary btn-sm" type="button">${t('add_product')}</button>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+        <input
+          id="admin-product-search"
+          class="input"
+          type="search"
+          placeholder="${t('admin_search_products')}"
+          value="${adminProductSearch}"
+          style="flex:1;"
+        />
+        <button id="toggle-add-product-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;" type="button">${t('add_product')}</button>
       </div>
       ${addFormHtml}
       <div class="product-list">${productsHtml}</div>
     `;
+
+    const searchEl = document.getElementById('admin-product-search');
+    if (searchEl) {
+      searchEl.addEventListener('input', () => {
+        adminProductSearch = searchEl.value;
+        const pos = searchEl.selectionStart;
+        renderProductsTab();
+        const nextInput = document.getElementById('admin-product-search');
+        if (nextInput) {
+          nextInput.focus();
+          if (typeof pos === 'number') nextInput.setSelectionRange(pos, pos);
+        }
+      });
+    }
 
     const toggleBtn = document.getElementById('toggle-add-product-btn');
     if (toggleBtn) {
@@ -347,6 +417,21 @@
       });
     });
 
+    productsPanel.querySelectorAll('.delete-prod-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prod = window.Store.products.find((p) => p.id === Number(btn.dataset.prodId));
+        if (!prod) return;
+        if (!window.confirm(`Delete "${pick(prod, 'name')}"?`)) return;
+        window.Store.removeProduct(prod.id);
+        renderKpiStrip();
+        renderProductsTab();
+        if (window.ShopView && window.ShopView.render) window.ShopView.render();
+        if (window.App && window.App.showToast) {
+          window.App.showToast(`${pick(prod, 'name')} deleted`);
+        }
+      });
+    });
+
     productsPanel.querySelectorAll('.prod-stock-toggle').forEach((cb) => {
       cb.addEventListener('change', () => {
         const prod = window.Store.products.find((p) => p.id === Number(cb.dataset.prodId));
@@ -363,6 +448,17 @@
       });
     });
 
+    productsPanel.querySelectorAll('.quick-stock-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const row = btn.closest('.admin-prod-edit');
+        const stockInput = row && row.querySelector('.variant-stock-input');
+        if (!stockInput) return;
+        const delta = Number(btn.dataset.delta || 0);
+        const nextVal = Math.max(0, Number(stockInput.value || 0) + delta);
+        stockInput.value = String(nextVal);
+      });
+    });
+
     productsPanel.querySelectorAll('.save-variant-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const row = btn.closest('.admin-prod-edit');
@@ -375,6 +471,7 @@
         if (newPrice > 0) variant.price = newPrice;
         if (newStock >= 0) variant.stock = newStock;
 
+        renderKpiStrip();
         if (window.App && window.App.showToast) {
           window.App.showToast(`${pick(prod, 'name')} (${variant.weight}) updated`);
         }
@@ -443,6 +540,7 @@
 
   function render() {
     updateBadges();
+    renderKpiStrip();
     renderOrdersTab();
     renderProductsTab();
     renderAreasTab();

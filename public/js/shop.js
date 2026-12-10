@@ -2,17 +2,23 @@
 (function () {
   const productGrid = document.getElementById('product-grid');
   const searchInput = document.getElementById('search-input');
+  const sortSelect = document.getElementById('sort-select');
   const categoryPills = document.querySelectorAll('#category-pills .pill');
   const cartBar = document.getElementById('cart-bar');
   const cartBarItems = document.getElementById('cart-bar-items');
   const cartBarTotal = document.getElementById('cart-bar-total');
+  const promoText = document.getElementById('promo-text');
+  const promoBar = document.getElementById('promo-progress-bar');
+  const promoStrip = document.getElementById('promo-strip');
   const checkoutBody = document.getElementById('checkout-modal-body');
   const ordersList = document.getElementById('orders-list');
+  const profileContent = document.getElementById('profile-content');
   const trackInput = document.getElementById('track-order-input');
   const trackBtn = document.getElementById('track-order-btn');
 
   let activeCategory = 'all';
   let searchQuery = '';
+  let activeSort = 'featured';
   let trackFilter = '';
   const selectedVariants = {}; // { [productId]: weight }
 
@@ -32,7 +38,25 @@
   }
 
   function renderCartBar() {
-    const { itemCount, total } = window.Store.getCartSummary();
+    const { itemCount, subtotal, total } = window.Store.getCartSummary();
+    const threshold = window.Store.FREE_DELIVERY_THRESHOLD || 500;
+
+    if (promoText && promoBar && promoStrip) {
+      const pct = Math.min(100, Math.round((subtotal / threshold) * 100));
+      promoBar.style.width = `${pct}%`;
+      if (subtotal === 0) {
+        promoText.textContent = t('free_delivery_banner');
+        promoStrip.classList.remove('unlocked');
+      } else if (subtotal < threshold) {
+        const remaining = threshold - subtotal;
+        promoText.textContent = t('free_delivery_more').replace('{amt}', String(remaining));
+        promoStrip.classList.remove('unlocked');
+      } else {
+        promoText.textContent = t('free_delivery_unlocked');
+        promoStrip.classList.add('unlocked');
+      }
+    }
+
     if (itemCount === 0) {
       cartBar.classList.add('hidden');
       return;
@@ -46,7 +70,11 @@
   function renderProducts() {
     const q = searchQuery.trim().toLowerCase();
     const filtered = window.Store.products.filter((p) => {
-      const catOk = activeCategory === 'all' || p.category === activeCategory;
+      const catOk =
+        activeCategory === 'all' ||
+        (activeCategory === 'saved'
+          ? window.Store.isFavorite && window.Store.isFavorite(p.id)
+          : p.category === activeCategory);
       const searchOk =
         !q ||
         p.name_en.toLowerCase().includes(q) ||
@@ -57,6 +85,18 @@
     if (filtered.length === 0) {
       productGrid.innerHTML = `<div class="empty-state">No products found.</div>`;
       return;
+    }
+
+    const getDisplayPrice = (p) => {
+      const w = getSelectedWeight(p);
+      const v = p.variants.find((item) => item.weight === w) || p.variants[0];
+      return v ? v.price : 0;
+    };
+
+    if (activeSort === 'price-desc') {
+      filtered.sort((a, b) => getDisplayPrice(b) - getDisplayPrice(a));
+    } else if (activeSort === 'price-asc') {
+      filtered.sort((a, b) => getDisplayPrice(a) - getDisplayPrice(b));
     }
 
     productGrid.innerHTML = filtered
@@ -104,9 +144,23 @@
             </div>`;
         }
 
+        const isFav = window.Store.isFavorite && window.Store.isFavorite(p.id);
+        const tagLabel = pick(p, 'tag');
+        const tagHtml = tagLabel ? `<span class="prod-tag">${tagLabel}</span>` : '';
+
         return `
           <article class="card product-card">
-            <div class="product-thumb" data-action="open-detail" data-id="${p.id}">${thumbHtml}</div>
+            <div class="product-thumb-wrap">
+              ${tagHtml}
+              <button
+                type="button"
+                class="fav-btn ${isFav ? 'active' : ''}"
+                data-action="toggle-fav"
+                data-id="${p.id}"
+                aria-label="Toggle favorite"
+              >${isFav ? '❤️' : '🤍'}</button>
+              <div class="product-thumb" data-action="open-detail" data-id="${p.id}">${thumbHtml}</div>
+            </div>
             <div class="product-info">
               <div class="product-name" data-action="open-detail" data-id="${p.id}">${pick(p, 'name')}</div>
               <div class="product-meta">${t('cat_' + p.category)}</div>
@@ -275,10 +329,33 @@
 
   function statusChipClass(status) {
     if (status === 'placed') return 'chip-placed';
+    if (status === 'packed') return 'chip-packed';
     if (status === 'confirmed') return 'chip-confirmed';
     if (status === 'out_for_delivery') return 'chip-delivery';
     if (status === 'delivered') return 'chip-delivered';
     return 'chip-cancelled';
+  }
+
+  function renderOrderStepper(status) {
+    if (status === 'cancelled') return '';
+    const steps = ['placed', 'packed', 'out_for_delivery', 'delivered'];
+    const normalized = status === 'confirmed' ? 'packed' : status;
+    const currentIdx = Math.max(0, steps.indexOf(normalized));
+    return `
+      <div class="order-stepper" aria-label="Order progress">
+        ${steps
+          .map((step, idx) => {
+            const state = idx < currentIdx ? 'done' : idx === currentIdx ? 'current' : '';
+            return `
+              <div class="step-node ${state}">
+                <span class="step-dot"></span>
+                <span class="step-label">${t('status_' + step)}</span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
   }
 
   function renderOrders() {
@@ -308,18 +385,32 @@
               <strong>${o.id}</strong>
               <span class="status-chip ${statusChipClass(o.status)}">${t('status_' + o.status)}</span>
             </div>
+            ${renderOrderStepper(o.status)}
             <div style="font-size:0.86rem;margin-bottom:6px;">${itemsText}</div>
             <div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;">
               ${o.customerName} • ${o.phone}<br/>
               ${o.address}${areaName ? ', ' + areaName : ''}
             </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <strong style="color:var(--primary);">₹${o.total} <small style="font-weight:500;color:var(--muted);">(${payLabel})</small></strong>
-              ${
-                o.status === 'placed'
-                  ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-order="${o.id}">${t('cancel_order')}</button>`
-                  : ''
-              }
+              <div class="admin-actions">
+                <a
+                  class="btn btn-outline btn-sm"
+                  href="https://wa.me/?text=${encodeURIComponent(
+                    `*Prakriti Organics — Order ${o.id}*\nStatus: ${t('status_' + o.status)}\nItems: ${itemsText}\nTotal: ₹${o.total} (${payLabel})\nAddress: ${o.address}${areaName ? ', ' + areaName : ''}`
+                  )}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style="text-decoration:none;"
+                >${t('whatsapp_share')}</a>
+                ${
+                  o.status === 'placed'
+                    ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-order="${o.id}">${t('cancel_order')}</button>`
+                    : o.status === 'delivered'
+                    ? `<button type="button" class="btn btn-outline btn-sm" data-reorder-id="${o.id}">${t('reorder_btn')}</button>`
+                    : ''
+                }
+              </div>
             </div>
           </article>`;
       })
@@ -334,6 +425,13 @@
     const id = Number(btn.dataset.id);
     const weight = btn.dataset.weight;
 
+    if (action === 'toggle-fav') {
+      if (window.Store.toggleFavorite) {
+        window.Store.toggleFavorite(id);
+        renderProducts();
+      }
+      return;
+    }
     if (action === 'open-detail') {
       renderProductDetail(id);
       return;
@@ -434,6 +532,19 @@
   });
 
   ordersList.addEventListener('click', (e) => {
+    const reorderBtn = e.target.closest('[data-reorder-id]');
+    if (reorderBtn) {
+      const order = window.Store.orders.find((o) => o.id === reorderBtn.dataset.reorderId);
+      if (order) {
+        order.items.forEach((it) => window.Store.updateCart(it.productId, it.weight, it.qty));
+        renderProducts();
+        renderCartBar();
+        window.App.showToast(`${order.id} added to cart`);
+        window.App.switchView('shop');
+      }
+      return;
+    }
+
     const btn = e.target.closest('[data-cancel-order]');
     if (!btn) return;
     const orderId = btn.dataset.cancelOrder;
@@ -442,11 +553,241 @@
     window.App.showToast(`Order ${orderId} cancelled`);
   });
 
+  function renderProfile(roleArg) {
+    if (!profileContent) return;
+    const role = roleArg || (window.App && window.App.getRole ? window.App.getRole() : 'customer');
+    const profileHeading = document.querySelector('#view-profile .section-head h2');
+    const backBtn = document.querySelector('#view-profile [data-go-view]');
+
+    if (role === 'admin') {
+      if (profileHeading) profileHeading.textContent = '🏪 Seller / Store Profile';
+      if (backBtn) backBtn.dataset.goView = 'admin';
+      let seller = {};
+      try {
+        seller = JSON.parse(localStorage.getItem('organic_seller_profile') || '{}');
+      } catch (_) {
+        seller = {};
+      }
+      profileContent.innerHTML = `
+        <form id="seller-profile-form" class="admin-card">
+          <strong>🏪 Store &amp; Owner Details</strong>
+          <input class="input" name="storeName" type="text" placeholder="Store Name" value="${seller.storeName || 'Prakriti Organics'}" />
+          <input class="input" name="ownerName" type="text" placeholder="Owner Name" value="${seller.ownerName || 'Srinivas Rao'}" />
+          <input class="input" name="phone" type="tel" placeholder="Store Phone" value="${seller.phone || '9848000001'}" />
+          <input class="input" name="upiId" type="text" placeholder="Store UPI ID (e.g. prakriti@upi)" value="${seller.upiId || 'prakriti.organics@upi'}" />
+          <textarea class="textarea" name="storeAddress" rows="2" placeholder="Store Address">${seller.storeAddress || 'Main Road, Organic Hub, Hyderabad'}</textarea>
+          <button class="btn btn-primary btn-sm" type="submit">${t('admin_save')}</button>
+        </form>
+        <div class="admin-card">
+          <strong>📊 Store Overview</strong>
+          <div class="admin-meta">
+            <div>Products Listed: <strong>${window.Store.products.length}</strong></div>
+            <div>Delivery Areas: <strong>${window.Store.areas.length}</strong></div>
+            <div>Total Orders: <strong>${window.Store.orders.length}</strong></div>
+          </div>
+        </div>
+      `;
+      const sellerForm = document.getElementById('seller-profile-form');
+      if (sellerForm) {
+        sellerForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(sellerForm);
+          const data = {
+            storeName: String(fd.get('storeName') || '').trim(),
+            ownerName: String(fd.get('ownerName') || '').trim(),
+            phone: String(fd.get('phone') || '').trim(),
+            upiId: String(fd.get('upiId') || '').trim(),
+            storeAddress: String(fd.get('storeAddress') || '').trim()
+          };
+          try {
+            localStorage.setItem('organic_seller_profile', JSON.stringify(data));
+          } catch (_) {}
+          if (window.App && window.App.showToast) window.App.showToast('Seller profile saved');
+        });
+      }
+      return;
+    }
+
+    if (role === 'delivery') {
+      if (profileHeading) profileHeading.textContent = '🛵 Delivery Partner Profile';
+      if (backBtn) backBtn.dataset.goView = 'delivery';
+      let partner = {};
+      try {
+        partner = JSON.parse(localStorage.getItem('organic_delivery_profile') || '{}');
+      } catch (_) {
+        partner = {};
+      }
+      const activeDeliveries = window.Store.orders.filter((o) => o.status === 'out_for_delivery').length;
+      const completedDeliveries = window.Store.orders.filter((o) => o.status === 'delivered').length;
+      profileContent.innerHTML = `
+        <form id="delivery-profile-form" class="admin-card">
+          <strong>🛵 Partner Details</strong>
+          <input class="input" name="partnerName" type="text" placeholder="Delivery Partner Name" value="${partner.partnerName || 'Kiran Kumar'}" />
+          <input class="input" name="phone" type="tel" placeholder="Mobile Number" value="${partner.phone || '9848055555'}" />
+          <input class="input" name="vehicleNo" type="text" placeholder="Vehicle Number (e.g. TS09 AB 1234)" value="${partner.vehicleNo || 'TS09 EF 4821'}" />
+          <label class="stock-toggle">
+            <input type="checkbox" name="onDuty" ${partner.onDuty !== false ? 'checked' : ''} />
+            <span>On Duty (Available for deliveries)</span>
+          </label>
+          <button class="btn btn-primary btn-sm" type="submit">${t('admin_save')}</button>
+        </form>
+        <div class="admin-card">
+          <strong>📦 Delivery Summary</strong>
+          <div class="admin-meta">
+            <div>Out for Delivery: <strong>${activeDeliveries}</strong></div>
+            <div>Completed Deliveries: <strong>${completedDeliveries}</strong></div>
+          </div>
+        </div>
+      `;
+      const deliveryForm = document.getElementById('delivery-profile-form');
+      if (deliveryForm) {
+        deliveryForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(deliveryForm);
+          const data = {
+            partnerName: String(fd.get('partnerName') || '').trim(),
+            phone: String(fd.get('phone') || '').trim(),
+            vehicleNo: String(fd.get('vehicleNo') || '').trim(),
+            onDuty: fd.get('onDuty') === 'on'
+          };
+          try {
+            localStorage.setItem('organic_delivery_profile', JSON.stringify(data));
+          } catch (_) {}
+          if (window.App && window.App.showToast) window.App.showToast('Delivery profile saved');
+        });
+      }
+      return;
+    }
+
+    if (profileHeading) profileHeading.textContent = t('settings_title');
+    if (backBtn) backBtn.dataset.goView = 'shop';
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem('organic_customer_profile') || '{}');
+    } catch (_) {
+      saved = {};
+    }
+
+    const areaOptions = window.Store.areas
+      .map(
+        (a) =>
+          `<option value="${a.id}" ${Number(saved.areaId) === a.id ? 'selected' : ''}>${pick(a, 'name')}</option>`
+      )
+      .join('');
+
+    const wishlistProducts = window.Store.products.filter(
+      (p) => window.Store.isFavorite && window.Store.isFavorite(p.id)
+    );
+
+    const wishlistHtml =
+      wishlistProducts.length === 0
+        ? `<div class="empty-state" style="padding:12px 0;">${t('profile_empty_wishlist')}</div>`
+        : wishlistProducts
+            .map((p) => {
+              const firstVar = p.variants[0];
+              return `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--border);">
+                  <div>
+                    <strong>${pick(p, 'name')}</strong>
+                    <div style="font-size:0.76rem;color:var(--muted);">${firstVar ? `${firstVar.weight} • ₹${firstVar.price}` : ''}</div>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" data-profile-remove-fav="${p.id}">✕</button>
+                </div>
+              `;
+            })
+            .join('');
+
+    const purchasesHtml =
+      window.Store.orders.length === 0
+        ? `<div class="empty-state" style="padding:12px 0;">${t('no_orders')}</div>`
+        : window.Store.orders
+            .map((o) => {
+              const itemsText = o.items
+                .map((it) => `${pick(it, 'name')} (${it.weight}) × ${it.qty}`)
+                .join(', ');
+              return `
+                <div style="padding:8px 0;border-top:1px dashed var(--border);font-size:0.84rem;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+                    <strong>${o.id}</strong>
+                    <span class="status-chip ${statusChipClass(o.status)}">${t('status_' + o.status)}</span>
+                  </div>
+                  <div style="color:var(--muted);font-size:0.78rem;margin-bottom:4px;">${itemsText}</div>
+                  <strong style="color:var(--primary);">₹${o.total}</strong>
+                </div>
+              `;
+            })
+            .join('');
+
+    profileContent.innerHTML = `
+      <form id="profile-form" class="admin-card">
+        <strong>👤 ${t('profile_personal')}</strong>
+        <input class="input" name="customerName" type="text" placeholder="${t('customer_name')}" value="${saved.customerName || ''}" />
+        <input class="input" name="phone" type="tel" placeholder="${t('customer_phone')}" value="${saved.phone || ''}" />
+        <select class="select" name="areaId">
+          <option value="">${t('select_area')}</option>
+          ${areaOptions}
+        </select>
+        <textarea class="textarea" name="address" rows="2" placeholder="${t('address_label')}">${saved.address || ''}</textarea>
+        <button class="btn btn-primary btn-sm" type="submit">${t('admin_save')}</button>
+      </form>
+
+      <div class="admin-card">
+        <strong>❤️ ${t('profile_wishlist')} (${wishlistProducts.length})</strong>
+        <div>${wishlistHtml}</div>
+      </div>
+
+      <div class="admin-card">
+        <strong>🛍️ ${t('profile_purchases')} (${window.Store.orders.length})</strong>
+        <div>${purchasesHtml}</div>
+      </div>
+    `;
+
+    const profileForm = document.getElementById('profile-form');
+    if (profileForm) {
+      profileForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(profileForm);
+        const data = {
+          customerName: String(fd.get('customerName') || '').trim(),
+          phone: String(fd.get('phone') || '').trim(),
+          areaId: String(fd.get('areaId') || ''),
+          address: String(fd.get('address') || '').trim()
+        };
+        try {
+          localStorage.setItem('organic_customer_profile', JSON.stringify(data));
+        } catch (_) {
+          // ignore storage errors
+        }
+        if (window.App && window.App.showToast) {
+          window.App.showToast('Profile saved');
+        }
+      });
+    }
+
+    profileContent.querySelectorAll('[data-profile-remove-fav]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (window.Store.toggleFavorite) {
+          window.Store.toggleFavorite(Number(btn.dataset.profileRemoveFav));
+          renderProducts();
+          renderProfile();
+        }
+      });
+    });
+  }
+
   // Re-render on language change & initial load
+  if (sortSelect) {
+    sortSelect.addEventListener('change', () => {
+      activeSort = sortSelect.value;
+      renderProducts();
+    });
+  }
+
   window.addEventListener('langchange', () => {
     renderProducts();
     renderCartBar();
     renderOrders();
+    renderProfile();
   });
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -461,6 +802,7 @@
       renderCartBar();
     },
     renderCheckout,
-    renderOrders
+    renderOrders,
+    renderProfile
   };
 })();
