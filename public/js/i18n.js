@@ -106,7 +106,25 @@
       call_customer: '📞 Call Customer',
       mark_delivered: '✓ Mark Delivered',
       collect_cash: 'Collect Cash',
-      paid_online: 'Paid Online'
+      paid_online: 'Paid Online',
+      auth_login_signup: 'Log In / Sign Up',
+      auth_welcome_title: 'Welcome to Prakriti Organics',
+      auth_login_tab: 'Log In',
+      auth_signup_tab: 'Sign Up',
+      auth_name_placeholder: 'Your full name',
+      auth_phone_placeholder: '10-digit mobile number',
+      auth_password_label: 'Password',
+      auth_password_placeholder: 'Enter password',
+      auth_new_password_placeholder: 'Min 6 characters',
+      auth_login_btn: 'Log In',
+      auth_signup_btn: 'Create Account',
+      auth_logout_btn: 'Log Out',
+      auth_no_account: 'New customer?',
+      auth_have_account: 'Already have an account?',
+      auth_invalid_phone: 'Please enter a valid 10-digit phone number.',
+      auth_short_password: 'Password must be at least 6 characters.',
+      auth_logged_in_as: 'Signed in as',
+      auth_guest_hint: 'Log in or create an account to save your address, wishlist, and track orders across devices.'
     },
     te: {
       store_name: 'ప్రకృతి ఆర్గానిక్స్',
@@ -213,7 +231,25 @@
       call_customer: '📞 కస్టమర్‌కు కాల్',
       mark_delivered: '✓ డెలివరీ అయింది',
       collect_cash: 'నగదు వసూలు',
-      paid_online: 'ఆన్‌లైన్ చెల్లించబడింది'
+      paid_online: 'ఆన్‌లైన్ చెల్లించబడింది',
+      auth_login_signup: 'లాగిన్ / సైన్ అప్',
+      auth_welcome_title: 'ప్రకృతి ఆర్గానిక్స్‌కు స్వాగతం',
+      auth_login_tab: 'లాగిన్',
+      auth_signup_tab: 'సైన్ అప్',
+      auth_name_placeholder: 'మీ పూర్తి పేరు',
+      auth_phone_placeholder: '10 అంకెల ఫోన్ నంబర్',
+      auth_password_label: 'పాస్‌వర్డ్',
+      auth_password_placeholder: 'పాస్‌వర్డ్ నమోదు చేయండి',
+      auth_new_password_placeholder: 'కనీసం 6 అక్షరాలు',
+      auth_login_btn: 'లాగిన్ చేయండి',
+      auth_signup_btn: 'ఖాతా సృష్టించండి',
+      auth_logout_btn: 'లాగ్ అవుట్',
+      auth_no_account: 'కొత్త కస్టమరా?',
+      auth_have_account: 'ఇప్పటికే ఖాతా ఉందా?',
+      auth_invalid_phone: 'దయచేసి సరైన 10 అంకెల ఫోన్ నంబర్ నమోదు చేయండి.',
+      auth_short_password: 'పాస్‌వర్డ్ కనీసం 6 అక్షరాలు ఉండాలి.',
+      auth_logged_in_as: 'లాగిన్ అయిన ఖాతా',
+      auth_guest_hint: 'మీ చిరునామా, విష్‌లిస్ట్ మరియు ఆర్డర్లను సేవ్ చేయడానికి లాగిన్ లేదా సైన్ అప్ చేయండి.'
     }
   };
 

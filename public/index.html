@@ -43,6 +43,10 @@
           <span class="nav-icon">🌾</span>
           <span data-i18n="nav_shop">Shop</span>
         </button>
+        <button id="sidebar-auth-btn" class="nav-item" type="button">
+          <span class="nav-icon">🔐</span>
+          <span data-i18n="auth_login_signup">Log In / Sign Up</span>
+        </button>
 
         <div class="nav-section-label" data-i18n="nav_store_ops">Store Operations</div>
         <button class="nav-item" data-view="admin" type="button">
@@ -207,6 +211,80 @@
       </div>
       <div id="checkout-modal-body" class="sheet-body">
         <!-- Rendered by js/shop.js -->
+      </div>
+    </dialog>
+
+    <!-- Slide-up Auth Modal (Log In / Sign Up) -->
+    <div id="auth-backdrop" class="backdrop hidden"></div>
+    <dialog id="auth-modal" class="sheet-modal hidden" open aria-labelledby="auth-modal-title">
+      <div class="sheet-header">
+        <h3 id="auth-modal-title" data-i18n="auth_welcome_title">Welcome to Prakriti Organics</h3>
+        <button id="close-auth-btn" class="icon-btn" aria-label="Close login" type="button">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="auth-tabs" role="tablist">
+          <button id="auth-tab-login" class="auth-tab active" data-auth-tab="login" type="button" role="tab" aria-selected="true" data-i18n="auth_login_tab">
+            Log In
+          </button>
+          <button id="auth-tab-signup" class="auth-tab" data-auth-tab="signup" type="button" role="tab" aria-selected="false" data-i18n="auth_signup_tab">
+            Sign Up
+          </button>
+        </div>
+
+        <p id="auth-error" class="auth-error hidden" role="alert"></p>
+
+        <!-- Log In Form -->
+        <form id="login-form" class="auth-form">
+          <div class="auth-field">
+            <label for="login-phone" data-i18n="customer_phone">Phone Number</label>
+            <input id="login-phone" class="input" name="phone" type="tel" inputmode="numeric" maxlength="10" required
+              placeholder="10-digit mobile number" data-i18n-placeholder="auth_phone_placeholder" />
+          </div>
+          <div class="auth-field">
+            <label for="login-password" data-i18n="auth_password_label">Password</label>
+            <div class="password-wrap">
+              <input id="login-password" class="input" name="password" type="password" minlength="6" required
+                placeholder="Enter password" data-i18n-placeholder="auth_password_placeholder" />
+              <button class="pwd-toggle-btn" type="button" data-toggle-pwd="login-password" aria-label="Show password">👁️</button>
+            </div>
+          </div>
+          <button class="btn btn-primary auth-submit-btn" type="submit" data-i18n="auth_login_btn">
+            Log In
+          </button>
+          <p class="auth-switch-hint">
+            <span data-i18n="auth_no_account">New customer?</span>
+            <button type="button" class="link-btn" data-auth-switch="signup" data-i18n="auth_signup_tab">Sign Up</button>
+          </p>
+        </form>
+
+        <!-- Sign Up Form -->
+        <form id="signup-form" class="auth-form hidden">
+          <div class="auth-field">
+            <label for="signup-name" data-i18n="customer_name">Full Name</label>
+            <input id="signup-name" class="input" name="name" type="text" required
+              placeholder="Your full name" data-i18n-placeholder="auth_name_placeholder" />
+          </div>
+          <div class="auth-field">
+            <label for="signup-phone" data-i18n="customer_phone">Phone Number</label>
+            <input id="signup-phone" class="input" name="phone" type="tel" inputmode="numeric" maxlength="10" required
+              placeholder="10-digit mobile number" data-i18n-placeholder="auth_phone_placeholder" />
+          </div>
+          <div class="auth-field">
+            <label for="signup-password" data-i18n="auth_password_label">Password</label>
+            <div class="password-wrap">
+              <input id="signup-password" class="input" name="password" type="password" minlength="6" required
+                placeholder="Min 6 characters" data-i18n-placeholder="auth_new_password_placeholder" />
+              <button class="pwd-toggle-btn" type="button" data-toggle-pwd="signup-password" aria-label="Show password">👁️</button>
+            </div>
+          </div>
+          <button class="btn btn-primary auth-submit-btn" type="submit" data-i18n="auth_signup_btn">
+            Create Account
+          </button>
+          <p class="auth-switch-hint">
+            <span data-i18n="auth_have_account">Already have an account?</span>
+            <button type="button" class="link-btn" data-auth-switch="login" data-i18n="auth_login_tab">Log In</button>
+          </p>
+        </form>
       </div>
     </dialog>
 

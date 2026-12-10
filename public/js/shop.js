@@ -718,7 +718,31 @@
             })
             .join('');
 
+    const authUser = window.App && window.App.getAuthUser ? window.App.getAuthUser() : null;
+    const authCardHtml = authUser
+      ? `
+        <div class="admin-card auth-status-card">
+          <div>
+            <div style="font-size:0.76rem;color:var(--muted);">${t('auth_logged_in_as')}</div>
+            <strong>${authUser.name}</strong>
+            <div style="font-size:0.8rem;color:var(--muted);">+91 ${authUser.phone}</div>
+          </div>
+          <button id="profile-logout-btn" type="button" class="btn btn-outline btn-sm">${t('auth_logout_btn')}</button>
+        </div>
+      `
+      : `
+        <div class="admin-card">
+          <strong>🔐 ${t('auth_login_signup')}</strong>
+          <p style="font-size:0.8rem;color:var(--muted);">${t('auth_guest_hint')}</p>
+          <div style="display:flex;gap:8px;margin-top:4px;">
+            <button id="profile-login-btn" type="button" class="btn btn-primary btn-sm" style="flex:1;">${t('auth_login_tab')}</button>
+            <button id="profile-signup-btn" type="button" class="btn btn-outline btn-sm" style="flex:1;">${t('auth_signup_tab')}</button>
+          </div>
+        </div>
+      `;
+
     profileContent.innerHTML = `
+      ${authCardHtml}
       <form id="profile-form" class="admin-card">
         <strong>👤 ${t('profile_personal')}</strong>
         <input class="input" name="customerName" type="text" placeholder="${t('customer_name')}" value="${saved.customerName || ''}" />
@@ -741,6 +765,19 @@
         <div>${purchasesHtml}</div>
       </div>
     `;
+
+    const profileLoginBtn = document.getElementById('profile-login-btn');
+    const profileSignupBtn = document.getElementById('profile-signup-btn');
+    const profileLogoutBtn = document.getElementById('profile-logout-btn');
+    if (profileLoginBtn && window.App) {
+      profileLoginBtn.addEventListener('click', () => window.App.openAuthModal('login'));
+    }
+    if (profileSignupBtn && window.App) {
+      profileSignupBtn.addEventListener('click', () => window.App.openAuthModal('signup'));
+    }
+    if (profileLogoutBtn && window.App) {
+      profileLogoutBtn.addEventListener('click', () => window.App.logout());
+    }
 
     const profileForm = document.getElementById('profile-form');
     if (profileForm) {

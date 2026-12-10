@@ -24,6 +24,15 @@
   const modalBackdrop = document.getElementById('modal-backdrop');
   const openCartBtn = document.getElementById('open-cart-btn');
   const closeCartBtn = document.getElementById('close-cart-btn');
+  const authModal = document.getElementById('auth-modal');
+  const authBackdrop = document.getElementById('auth-backdrop');
+  const closeAuthBtn = document.getElementById('close-auth-btn');
+  const sidebarAuthBtn = document.getElementById('sidebar-auth-btn');
+  const authTabBtns = document.querySelectorAll('[data-auth-tab]');
+  const authSwitchBtns = document.querySelectorAll('[data-auth-switch]');
+  const loginForm = document.getElementById('login-form');
+  const signupForm = document.getElementById('signup-form');
+  const authError = document.getElementById('auth-error');
   const toastEl = document.getElementById('toast');
 
   let toastTimer = null;
@@ -77,7 +86,15 @@
     });
   }
 
+  let pendingCheckoutAfterAuth = false;
+
   function openCheckoutModal() {
+    if (!getAuthUser()) {
+      pendingCheckoutAfterAuth = true;
+      openAuthModal('login');
+      showToast(window.I18N ? window.I18N.t('auth_login_signup') : 'Please log in or sign up to checkout');
+      return;
+    }
     checkoutModal.classList.remove('hidden');
     modalBackdrop.classList.remove('hidden');
     if (window.ShopView && window.ShopView.renderCheckout) {
@@ -88,6 +105,82 @@
   function closeCheckoutModal() {
     checkoutModal.classList.add('hidden');
     modalBackdrop.classList.add('hidden');
+  }
+
+  function getAuthUser() {
+    try {
+      return JSON.parse(localStorage.getItem('organic_auth_user') || 'null');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setAuthUser(user) {
+    try {
+      if (user) {
+        localStorage.setItem('organic_auth_user', JSON.stringify(user));
+        const prev = JSON.parse(localStorage.getItem('organic_customer_profile') || '{}');
+        localStorage.setItem(
+          'organic_customer_profile',
+          JSON.stringify({
+            ...prev,
+            customerName: user.name || prev.customerName || '',
+            phone: user.phone || prev.phone || ''
+          })
+        );
+      } else {
+        localStorage.removeItem('organic_auth_user');
+      }
+    } catch (_) {
+      // ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent('authchange', { detail: { user } }));
+    if (activeView === 'profile' && window.ShopView && window.ShopView.renderProfile) {
+      window.ShopView.renderProfile(currentRole);
+    }
+  }
+
+  function showAuthError(msg) {
+    if (!authError) return;
+    if (!msg) {
+      authError.textContent = '';
+      authError.classList.add('hidden');
+    } else {
+      authError.textContent = msg;
+      authError.classList.remove('hidden');
+    }
+  }
+
+  function switchAuthTab(tab) {
+    const isSignup = tab === 'signup';
+    authTabBtns.forEach((btn) => {
+      const active = btn.dataset.authTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    if (loginForm) loginForm.classList.toggle('hidden', isSignup);
+    if (signupForm) signupForm.classList.toggle('hidden', !isSignup);
+    showAuthError('');
+  }
+
+  function openAuthModal(tab = 'login') {
+    if (!authModal || !authBackdrop) return;
+    closeSidebar();
+    switchAuthTab(tab);
+    authModal.classList.remove('hidden');
+    authBackdrop.classList.remove('hidden');
+  }
+
+  function closeAuthModal() {
+    if (!authModal || !authBackdrop) return;
+    authModal.classList.add('hidden');
+    authBackdrop.classList.add('hidden');
+    showAuthError('');
+  }
+
+  function logout() {
+    setAuthUser(null);
+    showToast(window.I18N ? window.I18N.t('auth_logout_btn') : 'Logged out');
   }
 
   function showToast(message) {
@@ -185,6 +278,80 @@
   if (closeCartBtn) closeCartBtn.addEventListener('click', closeCheckoutModal);
   if (modalBackdrop) modalBackdrop.addEventListener('click', closeCheckoutModal);
 
+  if (sidebarAuthBtn) sidebarAuthBtn.addEventListener('click', () => openAuthModal('login'));
+  if (closeAuthBtn) closeAuthBtn.addEventListener('click', closeAuthModal);
+  if (authBackdrop) authBackdrop.addEventListener('click', closeAuthModal);
+
+  authTabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
+  });
+  authSwitchBtns.forEach((btn) => {
+    btn.addEventListener('click', () => switchAuthTab(btn.dataset.authSwitch));
+  });
+
+  document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.dataset.togglePwd);
+      if (!input) return;
+      input.type = input.type === 'password' ? 'text' : 'password';
+      btn.textContent = input.type === 'password' ? '👁️' : '🙈';
+    });
+  });
+
+  if (loginForm) {
+    loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(loginForm);
+      const phone = String(fd.get('phone') || '').replace(/\D/g, '');
+      const password = String(fd.get('password') || '');
+      if (phone.length !== 10) {
+        showAuthError(window.I18N ? window.I18N.t('auth_invalid_phone') : 'Enter a valid 10-digit phone number.');
+        return;
+      }
+      if (password.length < 6) {
+        showAuthError(window.I18N ? window.I18N.t('auth_short_password') : 'Password must be at least 6 characters.');
+        return;
+      }
+      const prev = getAuthUser();
+      const name = (prev && prev.phone === phone && prev.name) || 'Customer';
+      setAuthUser({ name, phone });
+      loginForm.reset();
+      closeAuthModal();
+      showToast(`Welcome back, ${name}!`);
+      if (pendingCheckoutAfterAuth) {
+        pendingCheckoutAfterAuth = false;
+        openCheckoutModal();
+      }
+    });
+  }
+
+  if (signupForm) {
+    signupForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(signupForm);
+      const name = String(fd.get('name') || '').trim();
+      const phone = String(fd.get('phone') || '').replace(/\D/g, '');
+      const password = String(fd.get('password') || '');
+      if (!name) return;
+      if (phone.length !== 10) {
+        showAuthError(window.I18N ? window.I18N.t('auth_invalid_phone') : 'Enter a valid 10-digit phone number.');
+        return;
+      }
+      if (password.length < 6) {
+        showAuthError(window.I18N ? window.I18N.t('auth_short_password') : 'Password must be at least 6 characters.');
+        return;
+      }
+      setAuthUser({ name, phone });
+      signupForm.reset();
+      closeAuthModal();
+      showToast(`Account created for ${name}!`);
+      if (pendingCheckoutAfterAuth) {
+        pendingCheckoutAfterAuth = false;
+        openCheckoutModal();
+      }
+    });
+  }
+
   // Initial translation on load
   document.addEventListener('DOMContentLoaded', () => {
     if (window.I18N) window.I18N.applyTranslations();
@@ -198,6 +365,10 @@
     switchAdminTab,
     openCheckoutModal,
     closeCheckoutModal,
+    openAuthModal,
+    closeAuthModal,
+    getAuthUser,
+    logout,
     showToast
   };
 })();
