@@ -290,3 +290,15 @@ CREATE POLICY "Customers can view own order items"
       WHERE o.id = order_id AND o.user_id = auth.uid()
     )
   );
+
+
+-- ============================================================
+-- Table Privileges (required alongside RLS in Supabase Postgres)
+-- ============================================================
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT ON public.areas, public.products, public.product_variants TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.users TO authenticated;
+GRANT SELECT, INSERT, DELETE ON public.wishlists TO authenticated;
+GRANT SELECT ON public.orders, public.order_items TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;

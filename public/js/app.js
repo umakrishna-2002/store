@@ -179,6 +179,7 @@
   }
 
   function logout() {
+    if (window.Api && window.Api.clearAuth) window.Api.clearAuth();
     setAuthUser(null);
     showToast(window.I18N ? window.I18N.t('auth_logout_btn') : 'Logged out');
   }
@@ -299,7 +300,7 @@
   });
 
   if (loginForm) {
-    loginForm.addEventListener('submit', (e) => {
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(loginForm);
       const phone = String(fd.get('phone') || '').replace(/\D/g, '');
@@ -312,21 +313,32 @@
         showAuthError(window.I18N ? window.I18N.t('auth_short_password') : 'Password must be at least 6 characters.');
         return;
       }
-      const prev = getAuthUser();
-      const name = (prev && prev.phone === phone && prev.name) || 'Customer';
-      setAuthUser({ name, phone });
-      loginForm.reset();
-      closeAuthModal();
-      showToast(`Welcome back, ${name}!`);
-      if (pendingCheckoutAfterAuth) {
-        pendingCheckoutAfterAuth = false;
-        openCheckoutModal();
+
+      try {
+        let user;
+        if (window.Api && window.Api.login) {
+          const data = await window.Api.login({ phone, password });
+          user = data.user;
+        } else {
+          const prev = getAuthUser();
+          user = { name: (prev && prev.phone === phone && prev.name) || 'Customer', phone };
+        }
+        setAuthUser(user);
+        loginForm.reset();
+        closeAuthModal();
+        showToast(`Welcome back, ${user.name || 'Customer'}!`);
+        if (pendingCheckoutAfterAuth) {
+          pendingCheckoutAfterAuth = false;
+          openCheckoutModal();
+        }
+      } catch (err) {
+        showAuthError(err.message || 'Login failed. Please try again.');
       }
     });
   }
 
   if (signupForm) {
-    signupForm.addEventListener('submit', (e) => {
+    signupForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(signupForm);
       const name = String(fd.get('name') || '').trim();
@@ -341,13 +353,30 @@
         showAuthError(window.I18N ? window.I18N.t('auth_short_password') : 'Password must be at least 6 characters.');
         return;
       }
-      setAuthUser({ name, phone });
-      signupForm.reset();
-      closeAuthModal();
-      showToast(`Account created for ${name}!`);
-      if (pendingCheckoutAfterAuth) {
-        pendingCheckoutAfterAuth = false;
-        openCheckoutModal();
+
+      try {
+        let user;
+        if (window.Api && window.Api.signup) {
+          const data = await window.Api.signup({
+            name,
+            phone,
+            password,
+            preferred_lang: window.I18N ? window.I18N.lang : 'en'
+          });
+          user = data.user;
+        } else {
+          user = { name, phone };
+        }
+        setAuthUser(user);
+        signupForm.reset();
+        closeAuthModal();
+        showToast(`Account created for ${user.name || name}!`);
+        if (pendingCheckoutAfterAuth) {
+          pendingCheckoutAfterAuth = false;
+          openCheckoutModal();
+        }
+      } catch (err) {
+        showAuthError(err.message || 'Sign up failed. Please try again.');
       }
     });
   }
