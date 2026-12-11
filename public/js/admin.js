@@ -210,19 +210,35 @@
     const t = window.I18N.t;
     const pick = window.I18N.pick;
 
+    const defaultCategories = ['millets', 'pulses', 'grains', 'cooking oils', 'sweets', 'snacks', 'spices', 'honey'];
+    const existingCategories = window.Store.products.map((p) => String(p.category || '').trim().toLowerCase()).filter(Boolean);
+    const categorySuggestions = Array.from(new Set([...existingCategories, ...defaultCategories]));
+    const categoryOptionsHtml = categorySuggestions
+      .map((cat) => `<option value="${cat}"></option>`)
+      .join('');
+
     const addFormHtml = showAddProductForm
       ? `
         <form id="admin-add-product-form" class="admin-form-card">
           <strong>${t('admin_new_product')}</strong>
           <input class="input" name="name_en" type="text" placeholder="${t('admin_prod_name_en')}" required />
           <input class="input" name="name_te" type="text" placeholder="${t('admin_prod_name_te')}" />
-          <select class="input" name="category">
-            <option value="millets">${t('cat_millets')}</option>
-            <option value="pulses">${t('cat_pulses')}</option>
-            <option value="grains">${t('cat_grains')}</option>
-          </select>
+          <input class="input" name="category" type="text" list="admin-category-suggestions" placeholder="${t('admin_prod_category')} (e.g. millets, cooking oils, sweets, snacks)" required />
+          <datalist id="admin-category-suggestions">${categoryOptionsHtml}</datalist>
           <div class="admin-form-row">
-            <input class="input" name="weight" type="text" placeholder="${t('admin_prod_weight')}" value="1kg" required />
+            <input class="input" name="weight" type="text" list="admin-weight-suggestions" placeholder="${t('admin_prod_weight')}" value="1kg" required />
+            <datalist id="admin-weight-suggestions">
+              <option value="250g"></option>
+              <option value="500g"></option>
+              <option value="1kg"></option>
+              <option value="2kg"></option>
+              <option value="5kg"></option>
+              <option value="250ml"></option>
+              <option value="500ml"></option>
+              <option value="1L"></option>
+              <option value="5L"></option>
+              <option value="1 pack"></option>
+            </datalist>
             <input class="input" name="price" type="number" min="1" placeholder="${t('admin_prod_price')}" required />
             <input class="input" name="stock" type="number" min="0" placeholder="${t('admin_prod_stock')}" value="20" required />
           </div>

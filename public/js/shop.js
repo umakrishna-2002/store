@@ -3,7 +3,7 @@
   const productGrid = document.getElementById('product-grid');
   const searchInput = document.getElementById('search-input');
   const sortSelect = document.getElementById('sort-select');
-  const categoryPills = document.querySelectorAll('#category-pills .pill');
+  const categoryPillsContainer = document.getElementById('category-pills');
   const cartBar = document.getElementById('cart-bar');
   const cartBarItems = document.getElementById('cart-bar-items');
   const cartBarTotal = document.getElementById('cart-bar-total');
@@ -456,14 +456,6 @@
     renderProducts();
   });
 
-  categoryPills.forEach((pill) => {
-    pill.addEventListener('click', () => {
-      activeCategory = pill.dataset.category;
-      categoryPills.forEach((p) => p.classList.toggle('active', p === pill));
-      renderProducts();
-    });
-  });
-
   // Checkout & Product Detail modal actions
   checkoutBody.addEventListener('click', (e) => {
     const detailBtn = e.target.closest('[data-detail-action]');
@@ -820,7 +812,51 @@
     });
   }
 
+  function formatCategoryLabel(cat) {
+    const key = `cat_${cat}`;
+    const translated = t(key);
+    if (translated && translated !== key) return translated;
+    return String(cat || '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+
+  function renderCategoryPills() {
+    if (!categoryPillsContainer) return;
+    const uniqueCats = Array.from(
+      new Set(
+        window.Store.products
+          .map((p) => String(p.category || '').trim().toLowerCase())
+          .filter(Boolean)
+      )
+    );
+    const pills = [
+      { key: 'all', label: t('cat_all') },
+      ...uniqueCats.map((cat) => ({ key: cat, label: formatCategoryLabel(cat) })),
+      { key: 'saved', label: t('cat_saved') }
+    ];
+    categoryPillsContainer.innerHTML = pills
+      .map(
+        (item) => `
+        <button class="pill ${activeCategory === item.key ? 'active' : ''}" data-category="${item.key}" type="button">
+          ${item.label}
+        </button>`
+      )
+      .join('');
+  }
+
+  if (categoryPillsContainer) {
+    categoryPillsContainer.addEventListener('click', (e) => {
+      const pill = e.target.closest('.pill[data-category]');
+      if (!pill) return;
+      activeCategory = pill.dataset.category;
+      renderCategoryPills();
+      renderProducts();
+    });
+  }
+
   window.addEventListener('langchange', () => {
+    renderCategoryPills();
     renderProducts();
     renderCartBar();
     renderOrders();
@@ -828,6 +864,7 @@
   });
 
   document.addEventListener('DOMContentLoaded', () => {
+    renderCategoryPills();
     renderProducts();
     renderCartBar();
     renderOrders();
@@ -835,6 +872,7 @@
 
   window.ShopView = {
     render: () => {
+      renderCategoryPills();
       renderProducts();
       renderCartBar();
     },

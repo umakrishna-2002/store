@@ -95,7 +95,7 @@ CREATE TABLE public.products (
   name_te    text NOT NULL DEFAULT '',
   desc_en    text DEFAULT '',
   desc_te    text DEFAULT '',
-  category   text NOT NULL CHECK (category IN ('grains', 'pulses', 'millets')),
+  category   text NOT NULL, -- e.g. 'grains', 'pulses', 'millets', 'oils', 'spices', etc.
   tag_en     text,
   tag_te     text,
   image_url  text, -- Public URL from Supabase Storage (nullable)
