@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Organic store web application with Playwright POM tests",
   "scripts": {
+    "dev": "node scripts/dev-server.js",
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "test:report": "playwright show-report"

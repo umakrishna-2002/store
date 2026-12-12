@@ -1,4 +1,4 @@
-const { getAdminSupabase, sendJson } = require('../_lib/supabase');
+const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/supabase');
 const { requireCustomer } = require('../_lib/auth');
 
 /**
@@ -56,7 +56,8 @@ module.exports = async function handler(req, res) {
       .order('created_at', { ascending: false });
 
     if (error) {
-      return sendJson(res, 500, { error: 'Failed to load orders', details: error.message });
+      console.error('Failed to load orders', error.message);
+      return sendJson(res, 500, { error: 'Failed to load orders' });
     }
 
     const orders = (data || []).map((o) => ({
@@ -67,6 +68,8 @@ module.exports = async function handler(req, res) {
 
     return sendJson(res, 200, { orders });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/orders failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };

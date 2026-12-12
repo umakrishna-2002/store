@@ -1,4 +1,4 @@
-const { getPublicSupabase, sendJson } = require('./_lib/supabase');
+const { getPublicSupabase, sendJson, describeServerError } = require('./_lib/supabase');
 
 /**
  * GET /api/products
@@ -47,7 +47,8 @@ module.exports = async function handler(req, res) {
     }
 
     if (q) {
-      const safe = q.replace(/[%_,]/g, '');
+      // Strip characters that have meaning inside a PostgREST or() filter / LIKE pattern
+      const safe = q.replace(/[%_,()*:"\\]/g, '').slice(0, 60);
       if (safe) {
         query = query.or(`name_en.ilike.%${safe}%,name_te.ilike.%${safe}%`);
       }
@@ -55,7 +56,8 @@ module.exports = async function handler(req, res) {
 
     const { data, error } = await query;
     if (error) {
-      return sendJson(res, 500, { error: 'Failed to load products', details: error.message });
+      console.error('Failed to load products', error.message);
+      return sendJson(res, 500, { error: 'Failed to load products' });
     }
 
     // Sort variants consistently by price ascending
@@ -69,9 +71,11 @@ module.exports = async function handler(req, res) {
       res,
       200,
       { products },
-      'public, s-maxage=30, stale-while-revalidate=60'
+      { cdn: 'max-age=30, stale-while-revalidate=60' }
     );
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/products failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };

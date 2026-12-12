@@ -1,6 +1,30 @@
-const { getAdminSupabase, sendJson } = require('../_lib/supabase');
+const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/supabase');
 const { parseBody } = require('../_lib/auth');
 const { requirePin } = require('../_lib/pin');
+const { mapOrderRpcError } = require('../_lib/orders');
+
+// Target status -> statuses it may be reached from (admin side).
+// 'delivered' is set only by the delivery partner endpoint.
+const ORDER_TRANSITIONS = {
+  confirmed: ['placed'],
+  out_for_delivery: ['placed', 'confirmed'],
+  cancelled: ['placed', 'confirmed', 'out_for_delivery']
+};
+
+/** Returns a clean variant row, or a string describing what is wrong. */
+function validateVariant(v) {
+  const weight = String((v && v.weight) || '').trim();
+  const price = Number(v && v.price);
+  const rawStock = v ? v.stock_count : undefined;
+  const stock = rawStock === null || rawStock === undefined || rawStock === '' ? null : Number(rawStock);
+
+  if (!weight) return 'Every variant needs a weight (e.g. 500g, 1kg).';
+  if (!Number.isFinite(price) || price <= 0) return `Price for ${weight} must be greater than 0.`;
+  if (stock !== null && (!Number.isInteger(stock) || stock < 0)) {
+    return `Stock for ${weight} must be a whole number of 0 or more.`;
+  }
+  return { weight, price, stock_count: stock };
+}
 
 function getSlugParts(req) {
   const raw = req.query && req.query.slug;
@@ -29,9 +53,11 @@ module.exports = async function handler(req, res) {
   const parts = getSlugParts(req);
   const resource = parts[0] || '';
   const idParam = parts[1] ? Number(parts[1]) : null;
-  const admin = getAdminSupabase();
 
   try {
+    // Inside try: a missing database setting becomes a clean JSON error, not a crash.
+    const admin = getAdminSupabase();
+
     // 1. GET /api/admin/orders
     if (resource === 'orders' && !idParam && req.method === 'GET') {
       const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
@@ -50,7 +76,8 @@ module.exports = async function handler(req, res) {
       ]);
 
       if (ordErr) {
-        return sendJson(res, 500, { error: 'Failed to load orders', details: ordErr.message });
+        console.error('Failed to load orders', ordErr.message);
+        return sendJson(res, 500, { error: 'Failed to load orders' });
       }
 
       const orders = (ordersData || []).map((o) => {
@@ -81,39 +108,74 @@ module.exports = async function handler(req, res) {
     // 2. PATCH /api/admin/orders/[id]
     if (resource === 'orders' && idParam && req.method === 'PATCH') {
       const body = parseBody(req);
-      const allowedStatuses = ['confirmed', 'out_for_delivery', 'cancelled'];
       const updates = { updated_at: new Date().toISOString() };
 
-      if (body.status) {
-        if (!allowedStatuses.includes(body.status)) {
-          return sendJson(res, 400, { error: `Status must be one of: ${allowedStatuses.join(', ')}` });
-        }
-        updates.status = body.status;
+      const { data: existing, error: fetchErr } = await admin
+        .from('orders')
+        .select('id, status, payment_method, payment_status')
+        .eq('id', idParam)
+        .single();
+      if (fetchErr || !existing) {
+        return sendJson(res, 404, { error: 'Order not found.' });
       }
+
+      if (body.status !== undefined && body.status !== existing.status) {
+        const allowedFrom = ORDER_TRANSITIONS[body.status];
+        if (!allowedFrom) {
+          return sendJson(res, 400, {
+            error: `Status must be one of: ${Object.keys(ORDER_TRANSITIONS).join(', ')}`
+          });
+        }
+        if (!allowedFrom.includes(existing.status)) {
+          return sendJson(res, 409, {
+            error: `Cannot change order from "${existing.status}" to "${body.status}".`
+          });
+        }
+        if (
+          body.status === 'out_for_delivery' &&
+          existing.payment_method === 'upi' &&
+          existing.payment_status !== 'paid'
+        ) {
+          return sendJson(res, 409, { error: 'UPI payment for this order has not been received yet.' });
+        }
+
+        // Cancellation restores stock and flags refunds in one transaction
+        if (body.status === 'cancelled') {
+          const { data: cancelled, error: cancelErr } = await admin.rpc('cancel_order', {
+            p_order_id: idParam,
+            p_user_id: null
+          });
+          if (cancelErr || !cancelled) {
+            const mapped = mapOrderRpcError(cancelErr);
+            return sendJson(res, mapped.status, mapped.body);
+          }
+          return sendJson(res, 200, { order: cancelled });
+        }
+
+        updates.status = body.status;
+      } else if (['delivered', 'cancelled'].includes(existing.status)) {
+        return sendJson(res, 409, { error: `Order is already ${existing.status}.` });
+      }
+
       if (body.delivery_agent_id !== undefined) updates.delivery_agent_id = body.delivery_agent_id || null;
       if (typeof body.delivery_agent_name === 'string') updates.delivery_agent_name = body.delivery_agent_name.trim() || null;
       if (typeof body.delivery_agent_phone === 'string') updates.delivery_agent_phone = body.delivery_agent_phone.trim() || null;
 
-      if (updates.status === 'cancelled') {
-        const { data: existing } = await admin
-          .from('orders')
-          .select('payment_status')
-          .eq('id', idParam)
-          .single();
-        if (existing && existing.payment_status === 'paid') {
-          updates.payment_status = 'refund_needed';
-        }
-      }
-
+      // Guard against a concurrent status change between our read and write
       const { data, error } = await admin
         .from('orders')
         .update(updates)
         .eq('id', idParam)
+        .eq('status', existing.status)
         .select('*')
-        .single();
+        .maybeSingle();
 
       if (error) {
-        return sendJson(res, 400, { error: 'Failed to update order', details: error.message });
+        console.error('Failed to update order', error.message);
+        return sendJson(res, 400, { error: 'Failed to update order' });
+      }
+      if (!data) {
+        return sendJson(res, 409, { error: 'Order was changed by someone else. Please refresh.' });
       }
       return sendJson(res, 200, { order: data });
     }
@@ -127,6 +189,13 @@ module.exports = async function handler(req, res) {
 
       if (!nameEn || !category || variants.length === 0) {
         return sendJson(res, 400, { error: 'name_en, category, and at least one variant are required.' });
+      }
+
+      const cleanVariants = [];
+      for (const v of variants) {
+        const result = validateVariant(v);
+        if (typeof result === 'string') return sendJson(res, 400, { error: result });
+        cleanVariants.push(result);
       }
 
       const { data: product, error: prodErr } = await admin
@@ -146,15 +215,11 @@ module.exports = async function handler(req, res) {
         .single();
 
       if (prodErr || !product) {
-        return sendJson(res, 400, { error: 'Failed to create product', details: prodErr?.message });
+        console.error('Failed to create product', prodErr?.message);
+        return sendJson(res, 400, { error: 'Failed to create product' });
       }
 
-      const variantRows = variants.map((v) => ({
-        product_id: product.id,
-        weight: String(v.weight || '').trim(),
-        price: Number(v.price),
-        stock_count: v.stock_count === null || v.stock_count === undefined ? null : Number(v.stock_count)
-      }));
+      const variantRows = cleanVariants.map((v) => ({ product_id: product.id, ...v }));
 
       const { data: createdVars, error: varErr } = await admin
         .from('product_variants')
@@ -163,7 +228,8 @@ module.exports = async function handler(req, res) {
 
       if (varErr) {
         await admin.from('products').delete().eq('id', product.id);
-        return sendJson(res, 400, { error: 'Failed to save product variants', details: varErr.message });
+        console.error('Failed to save product variants', varErr.message);
+        return sendJson(res, 400, { error: 'Failed to save product variants' });
       }
 
       return sendJson(res, 201, { product: { ...product, variants: createdVars || [] } });
@@ -174,37 +240,84 @@ module.exports = async function handler(req, res) {
       const body = parseBody(req);
       const prodUpdates = { updated_at: new Date().toISOString() };
 
-      if (typeof body.name_en === 'string') prodUpdates.name_en = body.name_en.trim();
+      // Validate EVERYTHING first, so a bad price never leaves a half-saved edit.
+      if (typeof body.name_en === 'string') {
+        prodUpdates.name_en = body.name_en.trim();
+        if (!prodUpdates.name_en) return sendJson(res, 400, { error: 'Product name (English) cannot be empty.' });
+      }
       if (typeof body.name_te === 'string') prodUpdates.name_te = body.name_te.trim();
-      if (typeof body.category === 'string') prodUpdates.category = body.category.trim().toLowerCase();
+      if (typeof body.category === 'string') {
+        prodUpdates.category = body.category.trim().toLowerCase();
+        if (!prodUpdates.category) return sendJson(res, 400, { error: 'Category cannot be empty.' });
+      }
       if (typeof body.image_url === 'string') prodUpdates.image_url = body.image_url.trim() || null;
       if (typeof body.in_stock === 'boolean') prodUpdates.in_stock = body.in_stock;
+
+      let variantId = null;
+      const vUpdates = {};
+      if (body.variant && body.variant.id) {
+        variantId = Number(body.variant.id);
+        if (!Number.isInteger(variantId) || variantId <= 0) {
+          return sendJson(res, 400, { error: 'Invalid variant id.' });
+        }
+        if (body.variant.price !== undefined) {
+          const price = Number(body.variant.price);
+          if (!Number.isFinite(price) || price <= 0) {
+            return sendJson(res, 400, { error: 'Price must be greater than 0.' });
+          }
+          vUpdates.price = price;
+        }
+        if (body.variant.stock_count !== undefined) {
+          const stock = body.variant.stock_count === null ? null : Number(body.variant.stock_count);
+          if (stock !== null && (!Number.isInteger(stock) || stock < 0)) {
+            return sendJson(res, 400, { error: 'Stock must be a whole number of 0 or more.' });
+          }
+          vUpdates.stock_count = stock;
+        }
+      }
+
+      // Check the product (and the pack size, if one is being edited) exist before writing anything.
+      const { data: found, error: findErr } = await admin.from('products').select('id').eq('id', idParam).maybeSingle();
+      if (findErr) throw new Error(findErr.message);
+      if (!found) return sendJson(res, 404, { error: 'Product not found.' });
+      if (variantId) {
+        const { data: pack, error: packErr } = await admin
+          .from('product_variants')
+          .select('id')
+          .eq('id', variantId)
+          .eq('product_id', idParam)
+          .maybeSingle();
+        if (packErr) throw new Error(packErr.message);
+        if (!pack) return sendJson(res, 404, { error: 'This pack size does not belong to the product.' });
+      }
 
       const { data: product, error: prodErr } = await admin
         .from('products')
         .update(prodUpdates)
         .eq('id', idParam)
         .select('*')
-        .single();
+        .maybeSingle();
 
       if (prodErr) {
-        return sendJson(res, 400, { error: 'Failed to update product', details: prodErr.message });
+        console.error('Failed to update product', prodErr.message);
+        return sendJson(res, 400, { error: 'Failed to update product' });
       }
+      if (!product) return sendJson(res, 404, { error: 'Product not found.' });
 
-      if (body.variant && body.variant.id) {
-        const vUpdates = {};
-        if (body.variant.price !== undefined) vUpdates.price = Number(body.variant.price);
-        if (body.variant.stock_count !== undefined) {
-          vUpdates.stock_count = body.variant.stock_count === null ? null : Number(body.variant.stock_count);
-        }
-        const { error: varErr } = await admin
+      if (variantId && Object.keys(vUpdates).length > 0) {
+        const { data: changed, error: varErr } = await admin
           .from('product_variants')
           .update(vUpdates)
-          .eq('id', Number(body.variant.id))
-          .eq('product_id', idParam);
+          .eq('id', variantId)
+          .eq('product_id', idParam)
+          .select('id');
 
         if (varErr) {
-          return sendJson(res, 400, { error: 'Failed to update variant', details: varErr.message });
+          console.error('Failed to update variant', varErr.message);
+          return sendJson(res, 400, { error: 'Failed to update variant' });
+        }
+        if (!changed || changed.length === 0) {
+          return sendJson(res, 404, { error: 'This pack size does not belong to the product.' });
         }
       }
 
@@ -215,7 +328,8 @@ module.exports = async function handler(req, res) {
     if (resource === 'products' && idParam && req.method === 'DELETE') {
       const { error } = await admin.from('products').delete().eq('id', idParam);
       if (error) {
-        return sendJson(res, 400, { error: 'Failed to delete product', details: error.message });
+        console.error('Failed to delete product', error.message);
+        return sendJson(res, 400, { error: 'Failed to delete product' });
       }
       return sendJson(res, 200, { deleted: true, id: idParam });
     }
@@ -240,7 +354,8 @@ module.exports = async function handler(req, res) {
         .single();
 
       if (error) {
-        return sendJson(res, 400, { error: 'Failed to add area', details: error.message });
+        console.error('Failed to add area', error.message);
+        return sendJson(res, 400, { error: 'Failed to add area' });
       }
       return sendJson(res, 201, { area: data });
     }
@@ -249,7 +364,8 @@ module.exports = async function handler(req, res) {
     if (resource === 'areas' && idParam && req.method === 'DELETE') {
       const { error } = await admin.from('areas').delete().eq('id', idParam);
       if (error) {
-        return sendJson(res, 400, { error: 'Failed to delete area', details: error.message });
+        console.error('Failed to delete area', error.message);
+        return sendJson(res, 400, { error: 'Failed to delete area' });
       }
       return sendJson(res, 200, { deleted: true, id: idParam });
     }
@@ -262,13 +378,16 @@ module.exports = async function handler(req, res) {
         .order('total_revenue', { ascending: false });
 
       if (error) {
-        return sendJson(res, 500, { error: 'Failed to load revenue report', details: error.message });
+        console.error('Failed to load revenue report', error.message);
+        return sendJson(res, 500, { error: 'Failed to load revenue report' });
       }
       return sendJson(res, 200, { revenue: data || [] });
     }
 
     return sendJson(res, 404, { error: 'Admin endpoint not found' });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/admin failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };

@@ -1,22 +1,28 @@
 const { test, expect } = require('@playwright/test');
 const { AppPage } = require('./pages/AppPage');
+const { seedStore } = require('./support/store-seed');
+
+// The storefront reads its catalogue from /api: every test starts from the sample catalogue.
+test.beforeEach(async ({ request }) => {
+  await seedStore(request);
+});
 
 test.describe('Phase 1: Organic Store UI & Navigation (POM)', () => {
   test('1. Language toggle switches UI and product names between EN and Telugu', async ({ page }) => {
     const app = new AppPage(page);
     await app.goto();
 
-    await expect(app.brandTitle).toHaveText('Prakriti Organics');
+    await expect(app.brandTitle).toHaveText('Sri Sai Lakshmi Organic Store');
     await expect(app.productCards.first().locator('.product-name')).toHaveText('Foxtail Millet');
 
     // Switch to Telugu
     await app.toggleLanguage();
-    await expect(app.brandTitle).toHaveText('ప్రకృతి ఆర్గానిక్స్');
+    await expect(app.brandTitle).toHaveText('శ్రీ సాయి లక్ష్మి ఆర్గానిక్ స్టోర్');
     await expect(app.productCards.first().locator('.product-name')).toHaveText('కొర్రలు');
 
     // Switch back to English
     await app.toggleLanguage();
-    await expect(app.brandTitle).toHaveText('Prakriti Organics');
+    await expect(app.brandTitle).toHaveText('Sri Sai Lakshmi Organic Store');
     await expect(app.productCards.first().locator('.product-name')).toHaveText('Foxtail Millet');
   });
 
@@ -62,10 +68,10 @@ test.describe('Phase 1: Organic Store UI & Navigation (POM)', () => {
     await app.closeSidebarBtn.click();
     await expect(app.sidebar).not.toHaveClass(/open/);
 
-    // Navigate to My Orders / Track and test Home button
+    // Navigate to My Orders / Track (guests are asked to log in) and test Home button
     await app.navigateTo('orders');
     await expect(app.viewLocator('orders')).toHaveClass(/active/);
-    await expect(app.orderCards).toHaveCount(2);
+    await expect(page.locator('#orders-list')).toContainText('Log in to see and track your orders.');
 
     await app.homeFromOrdersBtn.click();
     await expect(app.viewLocator('shop')).toHaveClass(/active/);
@@ -73,6 +79,7 @@ test.describe('Phase 1: Organic Store UI & Navigation (POM)', () => {
     // Navigate to Seller / Admin and test its 3 tabs
     await app.navigateTo('admin');
     await expect(app.viewLocator('admin')).toHaveClass(/active/);
+    await app.unlockAdmin();
     await app.clickAdminTab('products');
     await expect(app.adminPanelLocator('products')).toHaveClass(/active/);
     await app.clickAdminTab('areas');

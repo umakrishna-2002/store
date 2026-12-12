@@ -1,4 +1,4 @@
-const { getAdminSupabase, sendJson } = require('../_lib/supabase');
+const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/supabase');
 const { requirePin } = require('../_lib/pin');
 
 function getSlugParts(req) {
@@ -20,9 +20,11 @@ module.exports = async function handler(req, res) {
   }
 
   const parts = getSlugParts(req);
-  const admin = getAdminSupabase();
 
   try {
+    // Inside try: a missing database setting becomes a clean JSON error, not a crash.
+    const admin = getAdminSupabase();
+
     // 1. GET /api/delivery/orders
     if (parts[0] === 'orders' && parts.length === 1 && req.method === 'GET') {
       const { data, error } = await admin
@@ -32,7 +34,8 @@ module.exports = async function handler(req, res) {
         .order('created_at', { ascending: false });
 
       if (error) {
-        return sendJson(res, 500, { error: 'Failed to load delivery orders', details: error.message });
+        console.error('Failed to load delivery orders', error.message);
+        return sendJson(res, 500, { error: 'Failed to load delivery orders' });
       }
 
       const orders = (data || []).map((o) => {
@@ -69,6 +72,14 @@ module.exports = async function handler(req, res) {
         return sendJson(res, 404, { error: 'Order not found.' });
       }
 
+      // Only orders the seller has dispatched can be delivered
+      // (never a placed, cancelled, or already-delivered order).
+      if (existing.status !== 'out_for_delivery') {
+        return sendJson(res, 409, {
+          error: `Only orders that are out for delivery can be marked delivered (this one is "${existing.status}").`
+        });
+      }
+
       const nextPaymentStatus =
         existing.payment_method === 'cod' ? 'paid' : existing.payment_status;
 
@@ -80,11 +91,16 @@ module.exports = async function handler(req, res) {
           updated_at: new Date().toISOString()
         })
         .eq('id', orderId)
+        .eq('status', 'out_for_delivery')
         .select('id, order_code, status, payment_method, payment_status, updated_at')
-        .single();
+        .maybeSingle();
 
       if (updErr) {
-        return sendJson(res, 500, { error: 'Failed to mark order delivered', details: updErr.message });
+        console.error('Failed to mark order delivered', updErr.message);
+        return sendJson(res, 500, { error: 'Failed to mark order delivered' });
+      }
+      if (!updated) {
+        return sendJson(res, 409, { error: 'Order status changed meanwhile. Please refresh.' });
       }
 
       return sendJson(res, 200, { delivered: true, order: updated });
@@ -92,6 +108,8 @@ module.exports = async function handler(req, res) {
 
     return sendJson(res, 404, { error: 'Delivery endpoint not found' });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/delivery failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };

@@ -1,4 +1,4 @@
-const { getAdminSupabase, sendJson } = require('./_lib/supabase');
+const { getAdminSupabase, sendJson, describeServerError } = require('./_lib/supabase');
 const { requireCustomer, parseBody } = require('./_lib/auth');
 
 /**
@@ -25,7 +25,8 @@ module.exports = async function handler(req, res) {
         .single();
 
       if (error) {
-        return sendJson(res, 404, { error: 'Profile not found', details: error.message });
+        console.error('Profile not found', error.message);
+        return sendJson(res, 404, { error: 'Profile not found' });
       }
       return sendJson(res, 200, { profile: data });
     }
@@ -34,10 +35,24 @@ module.exports = async function handler(req, res) {
     const body = parseBody(req);
     const updates = { updated_at: new Date().toISOString() };
 
-    if (typeof body.name === 'string') updates.name = body.name.trim();
-    if (typeof body.email === 'string') updates.email = body.email.trim() || null;
+    if (typeof body.name === 'string') {
+      const name = body.name.trim();
+      if (!name) return sendJson(res, 400, { error: 'Name cannot be empty.' });
+      updates.name = name.slice(0, 100);
+    }
+    if (typeof body.email === 'string') {
+      const email = body.email.trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return sendJson(res, 400, { error: 'Please enter a valid email address.' });
+      }
+      updates.email = email || null;
+    }
     if (body.area_id !== undefined) {
-      updates.area_id = body.area_id ? Number(body.area_id) : null;
+      const areaId = body.area_id ? Number(body.area_id) : null;
+      if (areaId !== null && (!Number.isInteger(areaId) || areaId <= 0)) {
+        return sendJson(res, 400, { error: 'Invalid delivery area.' });
+      }
+      updates.area_id = areaId;
     }
     if (typeof body.address === 'string') updates.address = body.address.trim();
     if (body.preferred_lang === 'en' || body.preferred_lang === 'te') {
@@ -52,11 +67,14 @@ module.exports = async function handler(req, res) {
       .single();
 
     if (error) {
-      return sendJson(res, 400, { error: 'Failed to update profile', details: error.message });
+      console.error('Failed to update profile', error.message);
+      return sendJson(res, 400, { error: 'Failed to update profile' });
     }
 
     return sendJson(res, 200, { profile: data });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/profile failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };

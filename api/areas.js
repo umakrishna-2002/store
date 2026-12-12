@@ -1,4 +1,4 @@
-const { getPublicSupabase, sendJson } = require('./_lib/supabase');
+const { getPublicSupabase, sendJson, describeServerError } = require('./_lib/supabase');
 
 /**
  * GET /api/areas
@@ -19,16 +19,19 @@ module.exports = async function handler(req, res) {
       .order('id', { ascending: true });
 
     if (error) {
-      return sendJson(res, 500, { error: 'Failed to load delivery areas', details: error.message });
+      console.error('Failed to load delivery areas', error.message);
+      return sendJson(res, 500, { error: 'Failed to load delivery areas' });
     }
 
     return sendJson(
       res,
       200,
       { areas: data || [] },
-      'public, s-maxage=60, stale-while-revalidate=120'
+      { cdn: 'max-age=60, stale-while-revalidate=120' }
     );
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/areas failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };

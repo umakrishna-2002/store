@@ -1,4 +1,4 @@
-const { getAdminSupabase, sendJson } = require('./_lib/supabase');
+const { getAdminSupabase, sendJson, describeServerError } = require('./_lib/supabase');
 const { requireCustomer, parseBody } = require('./_lib/auth');
 
 /**
@@ -41,7 +41,8 @@ module.exports = async function handler(req, res) {
         .order('created_at', { ascending: false });
 
       if (error) {
-        return sendJson(res, 500, { error: 'Failed to load wishlist', details: error.message });
+        console.error('Failed to load wishlist', error.message);
+        return sendJson(res, 500, { error: 'Failed to load wishlist' });
       }
 
       const items = (data || []).map((row) => ({
@@ -74,7 +75,8 @@ module.exports = async function handler(req, res) {
         .single();
 
       if (error) {
-        return sendJson(res, 400, { error: 'Failed to add to wishlist', details: error.message });
+        console.error('Failed to add to wishlist', error.message);
+        return sendJson(res, 400, { error: 'Failed to add to wishlist' });
       }
 
       return sendJson(res, 201, { item: data });
@@ -94,11 +96,14 @@ module.exports = async function handler(req, res) {
       .eq('product_id', productId);
 
     if (error) {
-      return sendJson(res, 400, { error: 'Failed to remove from wishlist', details: error.message });
+      console.error('Failed to remove from wishlist', error.message);
+      return sendJson(res, 400, { error: 'Failed to remove from wishlist' });
     }
 
     return sendJson(res, 200, { removed: true, product_id: productId });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/wishlist failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };

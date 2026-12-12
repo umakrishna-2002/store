@@ -1,9 +1,14 @@
-/* Phase 1: Seller / Admin View (Orders, Products & Stock, Delivery Areas) */
+/* Seller / Admin view (Orders, Products & Stock, Delivery Areas) — PIN-protected /api/admin/* */
 (function () {
+  const esc = window.Utils.escapeHtml;
+  const safeImg = window.Utils.safeImageUrl;
+  const fill = window.Utils.fill;
+  const view = document.getElementById('view-admin');
   const ordersPanel = document.getElementById('admin-orders-panel');
   const productsPanel = document.getElementById('admin-products-panel');
   const areasPanel = document.getElementById('admin-areas-panel');
   const kpiStrip = document.getElementById('admin-kpi-strip');
+  const tabBar = view ? view.querySelector('.tab-bar') : null;
   const adminOrdersBadge = document.getElementById('admin-orders-badge');
   const sidebarAdminBadge = document.getElementById('sidebar-admin-badge');
 
@@ -12,56 +17,177 @@
   let adminProductSearch = '';
   const selectedAdminWeights = {}; // { [productId]: weight }
 
+  let orders = [];
+  let kpis = null;
+  let ordersStatus = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
+  let ordersError = '';
+  let pinError = '';
+  let busy = false;
+
   const STATUS_CHIP_CLASS = {
     placed: 'chip-placed',
-    packed: 'chip-packed',
     confirmed: 'chip-confirmed',
     out_for_delivery: 'chip-delivery',
     delivered: 'chip-delivered',
     cancelled: 'chip-cancelled'
   };
 
-  function getAreaName(areaId) {
-    const area = window.Store.areas.find((a) => a.id === Number(areaId));
-    if (!area) return '—';
-    return window.I18N.pick(area, 'name');
+  function t(key) {
+    return window.I18N.t(key);
   }
+
+  function pick(obj, base) {
+    return window.I18N.pick(obj, base);
+  }
+
+  function toast(message) {
+    if (window.App && window.App.showToast) window.App.showToast(message);
+  }
+
+  function isUnlocked() {
+    return Boolean(window.Api.getAdminPin());
+  }
+
+  /* ---------- PIN gate & toolbar ---------- */
+
+  const gate = document.createElement('div');
+  gate.id = 'admin-pin-gate';
+  const toolbar = document.createElement('div');
+  toolbar.id = 'admin-toolbar';
+  toolbar.className = 'admin-actions';
+  toolbar.style.cssText = 'justify-content:flex-end;margin-bottom:10px;';
+  if (kpiStrip) {
+    kpiStrip.parentNode.insertBefore(gate, kpiStrip);
+    kpiStrip.parentNode.insertBefore(toolbar, kpiStrip);
+  }
+
+  function lock(message) {
+    window.Api.setAdminPin('');
+    orders = [];
+    kpis = null;
+    ordersStatus = 'idle';
+    pinError = message || '';
+    render();
+  }
+
+  /** Any staff call: a wrong/missing PIN locks the screen again; other errors are shown. */
+  async function run(fn, { success } = {}) {
+    if (busy) return false;
+    busy = true;
+    try {
+      const out = await fn();
+      if (success) toast(typeof success === 'function' ? success(out) : success);
+      return true;
+    } catch (err) {
+      if (window.Utils.isPinError(err)) lock(t('staff_pin_wrong'));
+      else toast(err.message || t('error_generic'));
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function renderLockState() {
+    const unlocked = isUnlocked();
+    gate.classList.toggle('hidden', unlocked);
+    toolbar.classList.toggle('hidden', !unlocked);
+    [kpiStrip, tabBar, ordersPanel, productsPanel, areasPanel].forEach((el) => {
+      if (el) el.style.display = unlocked ? '' : 'none';
+    });
+    if (unlocked) {
+      toolbar.innerHTML = `
+        <button type="button" class="btn btn-outline btn-sm" data-admin-refresh>↻ ${esc(t('retry_btn'))}</button>
+        <button type="button" class="btn btn-outline btn-sm" data-admin-lock>${esc(t('staff_lock_btn'))}</button>`;
+      return;
+    }
+    gate.innerHTML = window.Utils.pinGateHtml({
+      formId: 'admin-pin-form',
+      title: t('staff_pin_title_admin'),
+      hint: t('staff_pin_hint'),
+      error: pinError
+    });
+  }
+
+  gate.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'admin-pin-form') return;
+    e.preventDefault();
+    const pin = String(new FormData(e.target).get('pin') || '').trim();
+    if (!pin) return;
+    window.Api.setAdminPin(pin);
+    pinError = '';
+    await open();
+  });
+
+  toolbar.addEventListener('click', (e) => {
+    if (e.target.closest('[data-admin-lock]')) lock('');
+    else if (e.target.closest('[data-admin-refresh]')) open();
+  });
+
+  /* ---------- Data ---------- */
+
+  async function loadOrders() {
+    ordersStatus = 'loading';
+    renderOrdersTab();
+    try {
+      const data = await window.Api.adminGetOrders('all');
+      orders = (data.orders || []).map(window.Store.mapOrder);
+      kpis = data.kpis || null;
+      ordersStatus = 'ready';
+      ordersError = '';
+    } catch (err) {
+      if (window.Utils.isPinError(err)) {
+        lock(t('staff_pin_wrong'));
+        return false;
+      }
+      ordersStatus = 'error';
+      ordersError = err.message || t('error_generic');
+    }
+    return true;
+  }
+
+  async function refreshCatalog() {
+    await window.Api.loadCatalog({ fresh: true });
+    renderKpiStrip();
+    renderProductsTab();
+    renderAreasTab();
+  }
+
+  /** Called when the Seller / Admin view is opened: fetch the latest orders and catalogue. */
+  async function open() {
+    render();
+    if (!isUnlocked()) return;
+    const ok = await loadOrders();
+    if (!ok) return;
+    render();
+    await refreshCatalog();
+  }
+
+  /* ---------- KPIs & badges ---------- */
 
   function renderKpiStrip() {
     if (!kpiStrip) return;
-    const t = window.I18N.t;
-    const pendingCount = window.Store.orders.filter(
-      (o) => o.status === 'placed' || o.status === 'packed'
-    ).length;
-    const revenue = window.Store.orders
-      .filter((o) => o.status !== 'cancelled')
-      .reduce((sum, o) => sum + Number(o.total || 0), 0);
-    const lowStockCount = window.Store.products.reduce((count, p) => {
-      const lowVariants = p.variants.filter((v) => Number(v.stock) <= 5).length;
-      return count + lowVariants;
-    }, 0);
+    const pendingCount = kpis ? kpis.pending_orders : 0;
+    const revenue = kpis ? kpis.total_revenue : 0;
+    const lowStockCount = kpis ? kpis.low_stock_variants : 0;
 
     kpiStrip.innerHTML = `
       <div class="kpi-tile">
-        <span class="kpi-value">${pendingCount}</span>
-        <span class="kpi-label">${t('kpi_pending')}</span>
+        <span class="kpi-value">${esc(pendingCount)}</span>
+        <span class="kpi-label">${esc(t('kpi_pending'))}</span>
       </div>
       <div class="kpi-tile">
-        <span class="kpi-value">₹${revenue}</span>
-        <span class="kpi-label">${t('kpi_revenue')}</span>
+        <span class="kpi-value">₹${esc(revenue)}</span>
+        <span class="kpi-label">${esc(t('kpi_revenue'))}</span>
       </div>
       <div class="kpi-tile ${lowStockCount > 0 ? 'kpi-warn' : ''}">
-        <span class="kpi-value">${lowStockCount}</span>
-        <span class="kpi-label">${t('kpi_low_stock')}</span>
+        <span class="kpi-value">${esc(lowStockCount)}</span>
+        <span class="kpi-label">${esc(t('kpi_low_stock'))}</span>
       </div>
     `;
   }
 
   function updateBadges() {
-    const activeCount = window.Store.orders.filter(
-      (o) => o.status === 'placed' || o.status === 'packed'
-    ).length;
-
+    const activeCount = orders.filter((o) => o.status === 'placed' || o.status === 'confirmed').length;
     [adminOrdersBadge, sidebarAdminBadge].forEach((badge) => {
       if (!badge) return;
       badge.textContent = String(activeCount);
@@ -69,64 +195,64 @@
     });
   }
 
+  /* ---------- Orders tab ---------- */
+
+  function paymentNote(order) {
+    if (order.paymentStatus === 'refund_needed') return t('admin_payment_refund');
+    if (order.paymentMethod === 'cod') return `${t('collect_cash')} (COD)`;
+    return order.paymentStatus === 'paid' ? t('paid_online') : t('admin_upi_unpaid');
+  }
+
   function renderOrderActions(order) {
-    const t = window.I18N.t;
+    const btn = (status, label, cls) =>
+      `<button class="btn ${cls} btn-sm" data-order-action="${status}" data-order-id="${esc(order.id)}" data-order-code="${esc(order.code)}" type="button">${esc(label)}</button>`;
+    const upiUnpaid = order.paymentMethod === 'upi' && order.paymentStatus !== 'paid';
     const buttons = [];
 
     if (order.status === 'placed') {
-      buttons.push(
-        `<button class="btn btn-primary btn-sm" data-order-action="packed" data-order-id="${order.id}" type="button">${t('admin_mark_packed')}</button>`
-      );
-      buttons.push(
-        `<button class="btn btn-outline btn-sm" data-order-action="out_for_delivery" data-order-id="${order.id}" type="button">${t('admin_send_delivery')}</button>`
-      );
-      buttons.push(
-        `<button class="btn btn-danger-outline btn-sm" data-order-action="cancelled" data-order-id="${order.id}" type="button">${t('cancel_order')}</button>`
-      );
-    } else if (order.status === 'packed' || order.status === 'confirmed') {
-      buttons.push(
-        `<button class="btn btn-primary btn-sm" data-order-action="out_for_delivery" data-order-id="${order.id}" type="button">${t('admin_send_delivery')}</button>`
-      );
-      buttons.push(
-        `<button class="btn btn-danger-outline btn-sm" data-order-action="cancelled" data-order-id="${order.id}" type="button">${t('cancel_order')}</button>`
-      );
+      buttons.push(btn('confirmed', t('admin_mark_packed'), 'btn-primary'));
+      if (!upiUnpaid) buttons.push(btn('out_for_delivery', t('admin_send_delivery'), 'btn-outline'));
+      buttons.push(btn('cancelled', t('cancel_order'), 'btn-danger-outline'));
+    } else if (order.status === 'confirmed') {
+      if (!upiUnpaid) buttons.push(btn('out_for_delivery', t('admin_send_delivery'), 'btn-primary'));
+      buttons.push(btn('cancelled', t('cancel_order'), 'btn-danger-outline'));
     } else if (order.status === 'out_for_delivery') {
-      buttons.push(
-        `<button class="btn btn-primary btn-sm" data-order-action="delivered" data-order-id="${order.id}" type="button">${t('mark_delivered')}</button>`
-      );
+      buttons.push(`<span class="status-chip chip-delivery">${esc(t('admin_with_delivery'))}</span>`);
+      buttons.push(btn('cancelled', t('cancel_order'), 'btn-danger-outline'));
     }
-
     return buttons.join('');
   }
 
   function renderOrdersTab() {
     if (!ordersPanel) return;
-    const t = window.I18N.t;
-    const pick = window.I18N.pick;
+
+    if (ordersStatus === 'loading' && orders.length === 0) {
+      ordersPanel.innerHTML = `<div class="empty-state" role="status">${esc(t('staff_loading'))}</div>`;
+      return;
+    }
+    if (ordersStatus === 'error') {
+      ordersPanel.innerHTML = `<div class="empty-state" role="alert">${esc(ordersError)}</div>`;
+      return;
+    }
 
     const filters = [
       { key: 'all', label: t('admin_filter_all') },
       { key: 'placed', label: t('status_placed') },
-      { key: 'packed', label: t('status_packed') },
+      { key: 'confirmed', label: t('status_confirmed') },
       { key: 'out_for_delivery', label: t('status_out_for_delivery') },
-      { key: 'delivered', label: t('status_delivered') }
+      { key: 'delivered', label: t('status_delivered') },
+      { key: 'cancelled', label: t('status_cancelled') }
     ];
 
     const filteredOrders =
-      activeOrderFilter === 'all'
-        ? window.Store.orders
-        : window.Store.orders.filter((o) => o.status === activeOrderFilter);
+      activeOrderFilter === 'all' ? orders : orders.filter((o) => o.status === activeOrderFilter);
 
     const filterHtml = `
       <div class="pill-row" id="admin-order-filters">
         ${filters
           .map(
             (f) => `
-          <button
-            class="pill ${activeOrderFilter === f.key ? 'active' : ''}"
-            data-order-filter="${f.key}"
-            type="button"
-          >${f.label}</button>`
+          <button class="pill ${activeOrderFilter === f.key ? 'active' : ''}" data-order-filter="${esc(f.key)}" type="button">${esc(f.label)}</button>`
           )
           .join('')}
       </div>
@@ -134,43 +260,41 @@
 
     const cardsHtml =
       filteredOrders.length === 0
-        ? `<div class="empty-state">${t('admin_no_orders')}</div>`
+        ? `<div class="empty-state">${esc(t('admin_no_orders'))}</div>`
         : `<div class="card-stack">${filteredOrders
             .map((order) => {
               const chipClass = STATUS_CHIP_CLASS[order.status] || 'chip-placed';
-              const statusLabel = t(`status_${order.status}`);
-              const areaName = getAreaName(order.areaId);
-              const payLabel =
-                order.paymentMethod === 'cod'
-                  ? `${t('collect_cash')} (COD)`
-                  : t('paid_online');
+              const area = window.Store.areas.find((a) => a.id === order.areaId);
+              const areaName = area ? pick(area, 'name') : order.areaName || '—';
+              const slotLabel = order.slot === 'evening' ? t('slot_evening') : t('slot_morning');
 
               const itemsHtml = order.items
                 .map(
                   (item) => `
                   <li>
-                    <span>${pick(item, 'name')} (${item.weight}) × ${item.qty}</span>
-                    <strong>₹${item.price * item.qty}</strong>
+                    <span>${esc(pick(item, 'name'))} (${esc(item.weight)}) × ${esc(item.qty)}</span>
+                    <strong>₹${esc(item.price * item.qty)}</strong>
                   </li>`
                 )
                 .join('');
 
               return `
-                <article class="admin-card" data-admin-order-id="${order.id}">
+                <article class="admin-card" data-admin-order-id="${esc(order.code)}">
                   <div class="admin-card-head">
-                    <span class="admin-order-id">${order.id}</span>
-                    <span class="status-chip ${chipClass}">${statusLabel}</span>
+                    <span class="admin-order-id">${esc(order.code)}</span>
+                    <span class="status-chip ${chipClass}">${esc(t(`status_${order.status}`))}</span>
                   </div>
                   <div class="admin-meta">
-                    <div><strong>${order.customerName}</strong> • ${order.phone}</div>
-                    <div>📍 ${t('admin_area_label')}: <strong>${areaName}</strong></div>
-                    <div>${order.address}</div>
+                    <div><strong>${esc(order.customerName)}</strong> • ${esc(order.phone)}</div>
+                    <div>📍 ${esc(t('admin_area_label'))}: <strong>${esc(areaName)}</strong></div>
+                    <div>${esc(order.address)}</div>
+                    <div>🕒 ${esc(slotLabel)} • ${esc(window.Utils.formatDateTime(order.createdAt))}</div>
                   </div>
                   <ul class="admin-items-list">${itemsHtml}</ul>
                   <div class="admin-card-footer">
                     <div>
-                      <strong>${t('total')}: ₹${order.total}</strong>
-                      <div style="font-size:0.75rem;color:var(--muted)">${payLabel}</div>
+                      <strong>${esc(t('total'))}: ₹${esc(order.total)}</strong>
+                      <div style="font-size:0.75rem;color:var(--muted)">${esc(paymentNote(order))}</div>
                     </div>
                   </div>
                   <div class="admin-actions">
@@ -182,51 +306,52 @@
             .join('')}</div>`;
 
     ordersPanel.innerHTML = filterHtml + cardsHtml;
-
-    ordersPanel.querySelectorAll('[data-order-filter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeOrderFilter = btn.dataset.orderFilter;
-        renderOrdersTab();
-      });
-    });
-
-    ordersPanel.querySelectorAll('[data-order-action]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const orderId = btn.dataset.orderId;
-        const nextStatus = btn.dataset.orderAction;
-        window.Store.updateOrderStatus(orderId, nextStatus);
-        updateBadges();
-        renderKpiStrip();
-        renderOrdersTab();
-        if (window.App && window.App.showToast) {
-          window.App.showToast(`${orderId} → ${t(`status_${nextStatus}`)}`);
-        }
-      });
-    });
   }
+
+  ordersPanel.addEventListener('click', async (e) => {
+    const filterBtn = e.target.closest('[data-order-filter]');
+    if (filterBtn) {
+      activeOrderFilter = filterBtn.dataset.orderFilter;
+      renderOrdersTab();
+      return;
+    }
+    const btn = e.target.closest('[data-order-action]');
+    if (!btn || btn.disabled) return;
+    const nextStatus = btn.dataset.orderAction;
+    const code = btn.dataset.orderCode;
+    if (nextStatus === 'cancelled' && !window.confirm(fill(t('order_cancel_confirm'), { code }))) return;
+    btn.disabled = true;
+    const ok = await run(() => window.Api.adminUpdateOrder(Number(btn.dataset.orderId), { status: nextStatus }), {
+      success: fill(t('admin_status_changed'), { code, status: t(`status_${nextStatus}`) })
+    });
+    if (!isUnlocked()) return;
+    await loadOrders();
+    render();
+    if (ok && nextStatus === 'cancelled') refreshCatalog(); // stock went back on the shelf
+  });
+
+  /* ---------- Products tab ---------- */
 
   function renderProductsTab() {
     if (!productsPanel) return;
-    const t = window.I18N.t;
-    const pick = window.I18N.pick;
 
     const defaultCategories = ['millets', 'pulses', 'grains', 'cooking oils', 'sweets', 'snacks', 'spices', 'honey'];
-    const existingCategories = window.Store.products.map((p) => String(p.category || '').trim().toLowerCase()).filter(Boolean);
+    const existingCategories = window.Store.products
+      .map((p) => String(p.category || '').trim().toLowerCase())
+      .filter(Boolean);
     const categorySuggestions = Array.from(new Set([...existingCategories, ...defaultCategories]));
-    const categoryOptionsHtml = categorySuggestions
-      .map((cat) => `<option value="${cat}"></option>`)
-      .join('');
+    const categoryOptionsHtml = categorySuggestions.map((cat) => `<option value="${esc(cat)}"></option>`).join('');
 
     const addFormHtml = showAddProductForm
       ? `
         <form id="admin-add-product-form" class="admin-form-card">
-          <strong>${t('admin_new_product')}</strong>
-          <input class="input" name="name_en" type="text" placeholder="${t('admin_prod_name_en')}" required />
-          <input class="input" name="name_te" type="text" placeholder="${t('admin_prod_name_te')}" />
-          <input class="input" name="category" type="text" list="admin-category-suggestions" placeholder="${t('admin_prod_category')} (e.g. millets, cooking oils, sweets, snacks)" required />
+          <strong>${esc(t('admin_new_product'))}</strong>
+          <input class="input" name="name_en" type="text" maxlength="120" placeholder="${esc(t('admin_prod_name_en'))}" required />
+          <input class="input" name="name_te" type="text" maxlength="120" placeholder="${esc(t('admin_prod_name_te'))}" />
+          <input class="input" name="category" type="text" maxlength="40" list="admin-category-suggestions" placeholder="${esc(t('admin_prod_category'))} (e.g. millets, cooking oils, sweets, snacks)" required />
           <datalist id="admin-category-suggestions">${categoryOptionsHtml}</datalist>
           <div class="admin-form-row">
-            <input class="input" name="weight" type="text" list="admin-weight-suggestions" placeholder="${t('admin_prod_weight')}" value="1kg" required />
+            <input class="input" name="weight" type="text" maxlength="20" list="admin-weight-suggestions" placeholder="${esc(t('admin_prod_weight'))}" value="1kg" required />
             <datalist id="admin-weight-suggestions">
               <option value="250g"></option>
               <option value="500g"></option>
@@ -239,15 +364,15 @@
               <option value="5L"></option>
               <option value="1 pack"></option>
             </datalist>
-            <input class="input" name="price" type="number" min="1" placeholder="${t('admin_prod_price')}" required />
-            <input class="input" name="stock" type="number" min="0" placeholder="${t('admin_prod_stock')}" value="20" required />
+            <input class="input" name="price" type="number" min="1" step="0.01" placeholder="${esc(t('admin_prod_price'))}" required />
+            <input class="input" name="stock" type="number" min="0" step="1" placeholder="${esc(t('admin_prod_stock'))}" value="20" />
           </div>
           <label class="admin-file-label">
-            <span>📷 ${t('admin_prod_image')}</span>
+            <span>📷 ${esc(t('admin_prod_image'))}</span>
             <input class="input" name="imageFile" type="file" accept="image/*" />
           </label>
           <div class="admin-actions">
-            <button class="btn btn-primary btn-sm" type="submit">${t('admin_save')}</button>
+            <button class="btn btn-primary btn-sm" type="submit">${esc(t('admin_save'))}</button>
             <button class="btn btn-outline btn-sm" id="cancel-add-product-btn" type="button">✕</button>
           </div>
         </form>
@@ -256,72 +381,58 @@
 
     const q = adminProductSearch.trim().toLowerCase();
     const filteredProducts = window.Store.products.filter(
-      (p) =>
-        !q ||
-        p.name_en.toLowerCase().includes(q) ||
-        (p.name_te && p.name_te.toLowerCase().includes(q))
+      (p) => !q || p.name_en.toLowerCase().includes(q) || (p.name_te && p.name_te.toLowerCase().includes(q))
     );
 
     const productsHtml = filteredProducts
       .map((prod) => {
-        if (!selectedAdminWeights[prod.id] && prod.variants.length > 0) {
+        if (!prod.variants.some((v) => v.weight === selectedAdminWeights[prod.id])) {
           selectedAdminWeights[prod.id] = prod.variants[0].weight;
         }
-        const activeWeight = selectedAdminWeights[prod.id];
-        const vIdx = Math.max(
-          0,
-          prod.variants.findIndex((v) => v.weight === activeWeight)
-        );
-        const variant = prod.variants[vIdx] || prod.variants[0];
+        const variant = prod.variants.find((v) => v.weight === selectedAdminWeights[prod.id]) || prod.variants[0];
 
         const thumbHtml = prod.image
-          ? `<img src="${prod.image}" alt="${pick(prod, 'name')}" />`
-          : `<span>${prod.emoji || '🌾'}</span>`;
+          ? `<img src="${safeImg(prod.image)}" alt="${esc(pick(prod, 'name'))}" loading="lazy" />`
+          : `<span>${esc(prod.emoji || '🌾')}</span>`;
 
         const weightPillsHtml = prod.variants
           .map(
             (v) => `
-            <button
-              type="button"
-              class="variant-btn ${v.weight === variant.weight ? 'active' : ''}"
-              data-admin-weight="${v.weight}"
-              data-prod-id="${prod.id}"
-            >${v.weight}</button>
-          `
+            <button type="button" class="variant-btn ${v.weight === variant.weight ? 'active' : ''}" data-admin-weight="${esc(v.weight)}" data-prod-id="${esc(prod.id)}">${esc(v.weight)}</button>`
           )
           .join('');
 
         return `
-          <article class="product-card admin-product-card" data-admin-product-id="${prod.id}">
-            <label class="product-thumb admin-thumb-upload" title="${t('admin_prod_image')}">
+          <article class="product-card admin-product-card" data-admin-product-id="${esc(prod.id)}">
+            <label class="product-thumb admin-thumb-upload" title="${esc(t('admin_prod_image'))}">
               ${thumbHtml}
               <span class="thumb-cam-badge">📷</span>
-              <input type="file" accept="image/*" class="prod-image-input sr-only" data-prod-id="${prod.id}" />
+              <input type="file" accept="image/*" class="prod-image-input sr-only" data-prod-id="${esc(prod.id)}" />
             </label>
             <div class="product-name" style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
-              <span>${pick(prod, 'name')}</span>
-              <button class="btn btn-danger-outline btn-xs delete-prod-btn" data-prod-id="${prod.id}" title="Delete product" type="button">🗑️</button>
+              <span>${esc(pick(prod, 'name'))}</span>
+              <button class="btn btn-danger-outline btn-xs delete-prod-btn" data-prod-id="${esc(prod.id)}" title="Delete product" aria-label="Delete product" type="button">🗑️</button>
             </div>
             <label class="stock-toggle">
-              <input type="checkbox" class="prod-stock-toggle" data-prod-id="${prod.id}" ${prod.inStock ? 'checked' : ''} />
-              <span>${prod.inStock ? t('in_stock') : t('out_of_stock')}</span>
+              <input type="checkbox" class="prod-stock-toggle" data-prod-id="${esc(prod.id)}" ${prod.inStock ? 'checked' : ''} />
+              <span>${esc(prod.inStock ? t('in_stock') : t('out_of_stock'))}</span>
             </label>
             <div class="variant-row">${weightPillsHtml}</div>
-            <div class="admin-prod-edit" data-prod-id="${prod.id}" data-variant-idx="${vIdx}">
+            <div class="admin-prod-edit" data-prod-id="${esc(prod.id)}" data-variant-id="${esc(variant.id)}">
               <div class="admin-prod-inputs">
                 <label>
-                  <span>${t('admin_price_label')}</span>
-                  <input type="number" min="1" class="variant-price-input" value="${variant.price}" />
+                  <span>${esc(t('admin_price_label'))}</span>
+                  <input type="number" min="1" step="0.01" class="variant-price-input" value="${esc(variant.price)}" />
                 </label>
                 <label>
-                  <span>${t('admin_stock_label')}</span>
-                  <input type="number" min="0" class="variant-stock-input" value="${variant.stock}" />
+                  <span>${esc(t('admin_stock_label'))}</span>
+                  <input type="number" min="0" step="1" class="variant-stock-input" value="${variant.stock === null ? '' : esc(variant.stock)}" placeholder="${esc(t('admin_stock_untracked'))}" />
                 </label>
               </div>
               <div class="stock-quick-row">
                 <button class="btn btn-outline btn-xs quick-stock-btn" data-delta="-5" type="button">−5</button>
                 <button class="btn btn-outline btn-xs quick-stock-btn" data-delta="5" type="button">+5</button>
-                <button class="btn btn-primary btn-sm save-variant-btn" style="flex:1;" type="button">${t('admin_save')}</button>
+                <button class="btn btn-primary btn-sm save-variant-btn" style="flex:1;" type="button">${esc(t('admin_save'))}</button>
               </div>
             </div>
           </article>
@@ -329,199 +440,203 @@
       })
       .join('');
 
+    const listHtml =
+      window.Store.products.length === 0 && window.Store.catalogStatus !== 'ready'
+        ? `<div class="empty-state">${esc(window.Store.catalogStatus === 'error' ? window.Store.catalogError : t('staff_loading'))}</div>`
+        : `<div class="product-list">${productsHtml}</div>`;
+
     productsPanel.innerHTML = `
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
-        <input
-          id="admin-product-search"
-          class="input"
-          type="search"
-          placeholder="${t('admin_search_products')}"
-          value="${adminProductSearch}"
-          style="flex:1;"
-        />
-        <button id="toggle-add-product-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;" type="button">${t('add_product')}</button>
+        <input id="admin-product-search" class="input" type="search" placeholder="${esc(t('admin_search_products'))}" value="${esc(adminProductSearch)}" style="flex:1;" />
+        <button id="toggle-add-product-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;" type="button">${esc(t('add_product'))}</button>
       </div>
       ${addFormHtml}
-      <div class="product-list">${productsHtml}</div>
+      ${listHtml}
     `;
 
     const searchEl = document.getElementById('admin-product-search');
-    if (searchEl) {
-      searchEl.addEventListener('input', () => {
-        adminProductSearch = searchEl.value;
-        const pos = searchEl.selectionStart;
-        renderProductsTab();
-        const nextInput = document.getElementById('admin-product-search');
-        if (nextInput) {
-          nextInput.focus();
-          if (typeof pos === 'number') nextInput.setSelectionRange(pos, pos);
-        }
-      });
-    }
-
-    const toggleBtn = document.getElementById('toggle-add-product-btn');
-    if (toggleBtn) {
-      toggleBtn.addEventListener('click', () => {
-        showAddProductForm = !showAddProductForm;
-        renderProductsTab();
-      });
-    }
-
-    const cancelBtn = document.getElementById('cancel-add-product-btn');
-    if (cancelBtn) {
-      cancelBtn.addEventListener('click', () => {
-        showAddProductForm = false;
-        renderProductsTab();
-      });
-    }
-
-    const addForm = document.getElementById('admin-add-product-form');
-    if (addForm) {
-      addForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const fd = new FormData(addForm);
-        const name_en = String(fd.get('name_en') || '').trim();
-        const name_te = String(fd.get('name_te') || '').trim();
-        const category = String(fd.get('category') || 'grains');
-        const weight = String(fd.get('weight') || '1kg').trim();
-        const price = Number(fd.get('price'));
-        const stock = Number(fd.get('stock'));
-        const imageFile = fd.get('imageFile');
-
-        if (!name_en || !price) return;
-
-        const finishAdd = (imageDataUrl) => {
-          window.Store.addProduct({
-            name_en,
-            name_te: name_te || name_en,
-            category,
-            image: imageDataUrl || '',
-            variants: [{ weight, price, stock }]
-          });
-          showAddProductForm = false;
-          renderProductsTab();
-          if (window.App && window.App.showToast) {
-            window.App.showToast(`${name_en} saved`);
-          }
-        };
-
-        if (imageFile && imageFile.size > 0) {
-          const reader = new FileReader();
-          reader.onload = () => finishAdd(String(reader.result || ''));
-          reader.readAsDataURL(imageFile);
-        } else {
-          finishAdd('');
-        }
-      });
-    }
-
-    productsPanel.querySelectorAll('.prod-image-input').forEach((input) => {
-      input.addEventListener('change', () => {
-        const file = input.files && input.files[0];
-        if (!file) return;
-        const prod = window.Store.products.find((p) => p.id === Number(input.dataset.prodId));
-        if (!prod) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          prod.image = String(reader.result || '');
-          renderProductsTab();
-          if (window.App && window.App.showToast) {
-            window.App.showToast(`${pick(prod, 'name')} image updated`);
-          }
-        };
-        reader.readAsDataURL(file);
-      });
-    });
-
-    productsPanel.querySelectorAll('.delete-prod-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const prod = window.Store.products.find((p) => p.id === Number(btn.dataset.prodId));
-        if (!prod) return;
-        if (!window.confirm(`Delete "${pick(prod, 'name')}"?`)) return;
-        window.Store.removeProduct(prod.id);
-        renderKpiStrip();
-        renderProductsTab();
-        if (window.ShopView && window.ShopView.render) window.ShopView.render();
-        if (window.App && window.App.showToast) {
-          window.App.showToast(`${pick(prod, 'name')} deleted`);
-        }
-      });
-    });
-
-    productsPanel.querySelectorAll('.prod-stock-toggle').forEach((cb) => {
-      cb.addEventListener('change', () => {
-        const prod = window.Store.products.find((p) => p.id === Number(cb.dataset.prodId));
-        if (!prod) return;
-        prod.inStock = cb.checked;
-        renderProductsTab();
-      });
-    });
-
-    productsPanel.querySelectorAll('[data-admin-weight]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        selectedAdminWeights[Number(btn.dataset.prodId)] = btn.dataset.adminWeight;
-        renderProductsTab();
-      });
-    });
-
-    productsPanel.querySelectorAll('.quick-stock-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const row = btn.closest('.admin-prod-edit');
-        const stockInput = row && row.querySelector('.variant-stock-input');
-        if (!stockInput) return;
-        const delta = Number(btn.dataset.delta || 0);
-        const nextVal = Math.max(0, Number(stockInput.value || 0) + delta);
-        stockInput.value = String(nextVal);
-      });
-    });
-
-    productsPanel.querySelectorAll('.save-variant-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const row = btn.closest('.admin-prod-edit');
-        const prod = window.Store.products.find((p) => p.id === Number(row.dataset.prodId));
-        const variant = prod && prod.variants[Number(row.dataset.variantIdx)];
-        if (!variant) return;
-
-        const newPrice = Number(row.querySelector('.variant-price-input').value);
-        const newStock = Number(row.querySelector('.variant-stock-input').value);
-        if (newPrice > 0) variant.price = newPrice;
-        if (newStock >= 0) variant.stock = newStock;
-
-        renderKpiStrip();
-        if (window.App && window.App.showToast) {
-          window.App.showToast(`${pick(prod, 'name')} (${variant.weight}) updated`);
-        }
-      });
+    searchEl.addEventListener('input', () => {
+      adminProductSearch = searchEl.value;
+      const pos = searchEl.selectionStart;
+      renderProductsTab();
+      const nextInput = document.getElementById('admin-product-search');
+      if (nextInput) {
+        nextInput.focus();
+        if (typeof pos === 'number') nextInput.setSelectionRange(pos, pos);
+      }
     });
   }
 
+  function findProduct(id) {
+    return window.Store.products.find((p) => p.id === Number(id));
+  }
+
+  productsPanel.addEventListener('click', async (e) => {
+    if (e.target.closest('#toggle-add-product-btn')) {
+      showAddProductForm = !showAddProductForm;
+      renderProductsTab();
+      return;
+    }
+    if (e.target.closest('#cancel-add-product-btn')) {
+      showAddProductForm = false;
+      renderProductsTab();
+      return;
+    }
+
+    const weightBtn = e.target.closest('[data-admin-weight]');
+    if (weightBtn) {
+      selectedAdminWeights[Number(weightBtn.dataset.prodId)] = weightBtn.dataset.adminWeight;
+      renderProductsTab();
+      return;
+    }
+
+    const quickBtn = e.target.closest('.quick-stock-btn');
+    if (quickBtn) {
+      const stockInput = quickBtn.closest('.admin-prod-edit').querySelector('.variant-stock-input');
+      const nextVal = Math.max(0, Number(stockInput.value || 0) + Number(quickBtn.dataset.delta || 0));
+      stockInput.value = String(nextVal);
+      return;
+    }
+
+    const deleteBtn = e.target.closest('.delete-prod-btn');
+    if (deleteBtn) {
+      const prod = findProduct(deleteBtn.dataset.prodId);
+      if (!prod) return;
+      const name = pick(prod, 'name');
+      if (!window.confirm(fill(t('admin_delete_confirm'), { name }))) return;
+      const ok = await run(() => window.Api.adminDeleteProduct(prod.id), {
+        success: fill(t('admin_product_deleted'), { name })
+      });
+      if (ok) await refreshCatalog();
+      return;
+    }
+
+    const saveBtn = e.target.closest('.save-variant-btn');
+    if (saveBtn) {
+      const row = saveBtn.closest('.admin-prod-edit');
+      const prod = findProduct(row.dataset.prodId);
+      const variant = prod && prod.variants.find((v) => v.id === Number(row.dataset.variantId));
+      if (!variant) return;
+      const price = Number(row.querySelector('.variant-price-input').value);
+      const stockRaw = row.querySelector('.variant-stock-input').value.trim();
+      const stock = stockRaw === '' ? null : Number(stockRaw);
+      saveBtn.disabled = true;
+      const ok = await run(
+        () => window.Api.adminUpdateProduct(prod.id, { variant: { id: variant.id, price, stock_count: stock } }),
+        { success: fill(t('admin_stock_updated'), { name: pick(prod, 'name'), weight: variant.weight }) }
+      );
+      saveBtn.disabled = false;
+      if (ok) {
+        await refreshCatalog();
+        if (isUnlocked()) {
+          await loadOrders(); // low-stock KPI
+          renderKpiStrip();
+        }
+      }
+    }
+  });
+
+  productsPanel.addEventListener('change', async (e) => {
+    const stockToggle = e.target.closest('.prod-stock-toggle');
+    if (stockToggle) {
+      const prod = findProduct(stockToggle.dataset.prodId);
+      if (!prod) return;
+      const ok = await run(() => window.Api.adminUpdateProduct(prod.id, { in_stock: stockToggle.checked }));
+      if (!ok) stockToggle.checked = !stockToggle.checked;
+      await refreshCatalog();
+      return;
+    }
+
+    const imageInput = e.target.closest('.prod-image-input');
+    if (imageInput) {
+      const file = imageInput.files && imageInput.files[0];
+      const prod = findProduct(imageInput.dataset.prodId);
+      if (!file || !prod) return;
+      let dataUrl;
+      try {
+        dataUrl = await window.Utils.resizeImageFile(file);
+      } catch (_) {
+        toast(t('admin_image_failed'));
+        return;
+      }
+      const ok = await run(() => window.Api.adminUpdateProduct(prod.id, { image_url: dataUrl }), {
+        success: fill(t('admin_image_updated'), { name: pick(prod, 'name') })
+      });
+      if (ok) await refreshCatalog();
+    }
+  });
+
+  productsPanel.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'admin-add-product-form') return;
+    e.preventDefault();
+    const form = e.target;
+    const fd = new FormData(form);
+    const name_en = String(fd.get('name_en') || '').trim();
+    const name_te = String(fd.get('name_te') || '').trim();
+    const category = String(fd.get('category') || '').trim().toLowerCase();
+    const weight = String(fd.get('weight') || '').trim();
+    const price = Number(fd.get('price'));
+    const stockRaw = String(fd.get('stock') || '').trim();
+    const imageFile = fd.get('imageFile');
+    if (!name_en || !category || !weight || !(price > 0)) return;
+
+    let image_url = '';
+    if (imageFile && imageFile.size > 0) {
+      try {
+        image_url = await window.Utils.resizeImageFile(imageFile);
+      } catch (_) {
+        toast(t('admin_image_failed'));
+        return;
+      }
+    }
+
+    const submitBtn = form.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    const ok = await run(
+      () =>
+        window.Api.adminCreateProduct({
+          name_en,
+          name_te: name_te || name_en,
+          category,
+          image_url: image_url || undefined,
+          variants: [{ weight, price, stock_count: stockRaw === '' ? null : Number(stockRaw) }]
+        }),
+      { success: fill(t('admin_product_saved'), { name: name_en }) }
+    );
+    submitBtn.disabled = false;
+    if (ok) {
+      showAddProductForm = false;
+      await refreshCatalog();
+    }
+  });
+
+  /* ---------- Areas tab ---------- */
+
   function renderAreasTab() {
     if (!areasPanel) return;
-    const t = window.I18N.t;
-    const pick = window.I18N.pick;
 
     const addAreaFormHtml = `
       <form id="admin-add-area-form" class="admin-form-card">
-        <input class="input" name="name_en" type="text" placeholder="${t('admin_area_en')}" required />
-        <input class="input" name="name_te" type="text" placeholder="${t('admin_area_te')}" />
+        <input class="input" name="name_en" type="text" maxlength="120" placeholder="${esc(t('admin_area_en'))}" required />
+        <input class="input" name="name_te" type="text" maxlength="120" placeholder="${esc(t('admin_area_te'))}" />
         <div>
-          <button class="btn btn-primary btn-sm" type="submit">${t('add_area')}</button>
+          <button class="btn btn-primary btn-sm" type="submit">${esc(t('add_area'))}</button>
         </div>
       </form>
     `;
 
     const areasHtml =
       window.Store.areas.length === 0
-        ? `<div class="empty-state">${t('admin_no_areas')}</div>`
+        ? `<div class="empty-state">${esc(t('admin_no_areas'))}</div>`
         : `<div class="card-stack">${window.Store.areas
             .map(
               (area) => `
-            <div class="admin-area-row" data-area-id="${area.id}">
+            <div class="admin-area-row" data-area-id="${esc(area.id)}">
               <div>
-                <strong>📍 ${pick(area, 'name')}</strong>
+                <strong>📍 ${esc(pick(area, 'name'))}</strong>
               </div>
-              <button class="btn btn-danger-outline btn-sm remove-area-btn" data-area-id="${area.id}" type="button">
-                ${t('admin_remove')}
+              <button class="btn btn-danger-outline btn-sm remove-area-btn" data-area-id="${esc(area.id)}" type="button">
+                ${esc(t('admin_remove'))}
               </button>
             </div>
           `
@@ -529,32 +644,37 @@
             .join('')}</div>`;
 
     areasPanel.innerHTML = addAreaFormHtml + areasHtml;
-
-    const areaForm = document.getElementById('admin-add-area-form');
-    if (areaForm) {
-      areaForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const fd = new FormData(areaForm);
-        const name_en = String(fd.get('name_en') || '').trim();
-        const name_te = String(fd.get('name_te') || '').trim();
-        if (!name_en) return;
-        window.Store.addArea(name_en, name_te || name_en);
-        renderAreasTab();
-        if (window.App && window.App.showToast) {
-          window.App.showToast(`${name_en} added`);
-        }
-      });
-    }
-
-    areasPanel.querySelectorAll('.remove-area-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        window.Store.removeArea(Number(btn.dataset.areaId));
-        renderAreasTab();
-      });
-    });
   }
 
+  areasPanel.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'admin-add-area-form') return;
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const name_en = String(fd.get('name_en') || '').trim();
+    const name_te = String(fd.get('name_te') || '').trim();
+    if (!name_en) return;
+    const ok = await run(() => window.Api.adminCreateArea({ name_en, name_te: name_te || name_en }), {
+      success: fill(t('admin_area_added'), { name: name_en })
+    });
+    if (ok) await refreshCatalog();
+  });
+
+  areasPanel.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.remove-area-btn');
+    if (!btn) return;
+    const area = window.Store.areas.find((a) => a.id === Number(btn.dataset.areaId));
+    if (!area) return;
+    const name = pick(area, 'name');
+    if (!window.confirm(fill(t('admin_area_remove_confirm'), { name }))) return;
+    const ok = await run(() => window.Api.adminDeleteArea(area.id), {
+      success: fill(t('admin_area_removed'), { name })
+    });
+    if (ok) await refreshCatalog();
+  });
+
   function render() {
+    renderLockState();
+    if (!isUnlocked()) return;
     updateBadges();
     renderKpiStrip();
     renderOrdersTab();
@@ -566,7 +686,9 @@
   document.addEventListener('DOMContentLoaded', render);
 
   window.AdminView = {
+    open,
     render,
-    updateBadges
+    updateBadges,
+    getOrders: () => orders.slice()
   };
 })();

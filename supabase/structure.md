@@ -101,3 +101,30 @@ Automatically computed by PostgreSQL from `order_items` joined with `orders` (`W
 | :---: | :--- | :---: | :---: | :---: | :---: |
 | `1` | Foxtail Millet | `millets` | `1kg` | `2` | `240.00` |
 | `3` | Organic Toor Dal | `pulses` | `1kg` | `1` | `185.00` |
+
+
+## 4. Marketplace Phase 1 additions (schema.sql Part 5)
+
+| Table | PK | Connected To (FK) | Purpose |
+| :--- | :--- | :--- | :--- |
+| `public.users` (new columns) | `id` | — | `username` (Main Owner login), `account_status` (active / pending / approved / rejected), `must_change_password`, `last_login_at`; roles add `retailer`, `shop_owner`, `owner` |
+| `public.shop_owner_applications` | `id` | `user_id → users` (CASCADE, unique), `reviewed_by → users` (SET NULL) | One approval record per Shop Owner |
+| `public.password_reset_requests` | `id` | `user_id → users` (CASCADE), `handled_by → users` (SET NULL) | Owner-assisted reset; stores only a SHA-256 hash of the one-time code |
+| `public.auth_events` | `id` | — | Rate-limit counters for login / sign up / reset |
+| `public.admin_audit_log` | `id` | `actor_id → users` (SET NULL) | Who approved / rejected / issued reset codes, and when |
+
+All four new tables have RLS on with no policies (server / service_role only).
+
+## 5. Integrity rules (schema.sql Part 6 — schema review)
+
+| Rule | Enforced by |
+| :--- | :--- |
+| One active (open / code issued) password-reset request per user | `password_reset_requests_one_active_key` (partial unique index) |
+| Exactly one Main Owner | `users_single_owner_key` (partial unique index) |
+| Shop Owners are pending / approved / rejected; every other role is active | `users_role_status_check` |
+| Phone stored as 10 digits; owner username lower-case `a-z 0-9 _ . -` | `users_phone_format_check`, `users_username_format_check` |
+| Only the Main Owner can approve / reject | `review_shop_owner_application()` raises `NOT_AUTHORIZED` |
+| Every foreign key is indexed; server-only id sequences are hidden from the public keys | Part 6e / 6f |
+| `auth_events` older than 2 days are deleted now and then by the API | `purgeOldEvents()` in `api/_lib/security.js` |
+
+The new CHECK constraints are `NOT VALID`: rows saved before Part 6 are not re-checked, but every new or changed row must pass.
