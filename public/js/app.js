@@ -32,11 +32,18 @@
   const authSwitchBtns = document.querySelectorAll('[data-auth-switch]');
   const loginForm = document.getElementById('login-form');
   const signupForm = document.getElementById('signup-form');
+  const ownerLoginForm = document.getElementById('owner-login-form');
+  const forgotForm = document.getElementById('forgot-form');
+  const resetForm = document.getElementById('reset-form');
+  const forgotSuccess = document.getElementById('forgot-success');
+  const authTabsEl = document.getElementById('auth-tabs');
+  const signupRole = document.getElementById('signup-role');
+  const signupRoleHint = document.getElementById('signup-role-hint');
   const authError = document.getElementById('auth-error');
   const toastEl = document.getElementById('toast');
 
   let toastTimer = null;
-  let currentRole = 'customer'; // 'customer' | 'admin' | 'delivery'
+  let currentRole = 'customer'; // 'customer' | 'admin' | 'delivery' | 'account'
   let activeView = 'shop';
   let lastNonProfileView = 'shop';
 
@@ -56,6 +63,8 @@
     if (viewName === 'shop' || viewName === 'orders') currentRole = 'customer';
     if (viewName === 'admin') currentRole = 'admin';
     if (viewName === 'delivery') currentRole = 'delivery';
+    const isAccount = Boolean(window.AccountView && window.AccountView.isAccountView(viewName));
+    if (isAccount) currentRole = 'account';
 
     views.forEach((v) => v.classList.toggle('active', v.id === `view-${viewName}`));
     navItems.forEach((btn) => btn.classList.toggle('active', btn.dataset.view === viewName));
@@ -68,6 +77,7 @@
     }
     if (viewName === 'admin' && window.AdminView) window.AdminView.render();
     if (viewName === 'delivery' && window.DeliveryView) window.DeliveryView.render();
+    if (isAccount) window.AccountView.render(viewName);
 
     if (categoryTray) categoryTray.classList.add('hidden');
     const isCustomerView = currentRole === 'customer';
@@ -89,10 +99,15 @@
   let pendingCheckoutAfterAuth = false;
 
   function openCheckoutModal() {
-    if (!getAuthUser()) {
+    const authUser = getAuthUser();
+    if (!authUser) {
       pendingCheckoutAfterAuth = true;
       openAuthModal('login');
       showToast(window.I18N ? window.I18N.t('auth_login_signup') : 'Please log in or sign up to checkout');
+      return;
+    }
+    if (window.AccountView && !window.AccountView.isRetailRole(authUser)) {
+      showToast(t('checkout_retailers_only'));
       return;
     }
     checkoutModal.classList.remove('hidden');
@@ -151,24 +166,36 @@
     }
   }
 
+  function t(key) {
+    return window.I18N ? window.I18N.t(key) : key;
+  }
+
+  /** Auth sheet modes: 'login' | 'signup' | 'owner' | 'forgot' | 'reset'. */
   function switchAuthTab(tab) {
-    const isSignup = tab === 'signup';
+    const forms = { login: loginForm, signup: signupForm, owner: ownerLoginForm, forgot: forgotForm, reset: resetForm };
+    const mode = forms[tab] ? tab : 'login';
     authTabBtns.forEach((btn) => {
-      const active = btn.dataset.authTab === tab;
+      const active = btn.dataset.authTab === mode;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    if (loginForm) loginForm.classList.toggle('hidden', isSignup);
-    if (signupForm) signupForm.classList.toggle('hidden', !isSignup);
+    Object.entries(forms).forEach(([name, form]) => {
+      if (form) form.classList.toggle('hidden', name !== mode);
+    });
+    if (authTabsEl) authTabsEl.classList.toggle('hidden', mode !== 'login' && mode !== 'signup');
+    if (forgotSuccess) forgotSuccess.classList.add('hidden');
     showAuthError('');
+    const form = forms[mode];
+    const first = form ? form.querySelector('input:not([type="hidden"]), select') : null;
+    if (first && authModal && !authModal.classList.contains('hidden')) first.focus();
   }
 
   function openAuthModal(tab = 'login') {
     if (!authModal || !authBackdrop) return;
     closeSidebar();
-    switchAuthTab(tab);
     authModal.classList.remove('hidden');
     authBackdrop.classList.remove('hidden');
+    switchAuthTab(tab);
   }
 
   function closeAuthModal() {
@@ -178,10 +205,41 @@
     showAuthError('');
   }
 
-  function logout() {
+  function logout({ silent = false } = {}) {
     if (window.Api && window.Api.clearAuth) window.Api.clearAuth();
+    pendingCheckoutAfterAuth = false;
     setAuthUser(null);
-    showToast(window.I18N ? window.I18N.t('auth_logout_btn') : 'Logged out');
+    if (window.AccountView) window.AccountView.resetState();
+    switchView('shop');
+    if (window.Welcome) window.Welcome.show();
+    if (!silent) showToast(t('logged_out_toast'));
+  }
+
+  /**
+   * After any successful sign-in / sign-up: store the user and go where the
+   * SERVER said this role + status belongs (data.route).
+   */
+  function handleAuthSuccess(data, { justSignedUp = false } = {}) {
+    const user = data.user;
+    setAuthUser(user);
+    closeAuthModal();
+    if (window.Welcome) window.Welcome.hide();
+
+    const route = data.route || (window.AccountView ? window.AccountView.routeForUser(user) : 'retailer');
+    if (pendingCheckoutAfterAuth && route === 'retailer') {
+      pendingCheckoutAfterAuth = false;
+      switchView('shop');
+      openCheckoutModal();
+      return;
+    }
+    pendingCheckoutAfterAuth = false;
+    if (window.AccountView) window.AccountView.goToRoute(route, { justSignedUp });
+  }
+
+  function setFormBusy(form, busy) {
+    if (!form) return;
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = busy;
   }
 
   function showToast(message) {
@@ -232,6 +290,11 @@
 
   if (settingsBtn) {
     settingsBtn.addEventListener('click', () => {
+      const authUser = getAuthUser();
+      if (authUser && window.AccountView && !window.AccountView.isRetailRole(authUser)) {
+        window.AccountView.goHome();
+        return;
+      }
       if (activeView === 'profile') {
         switchView(lastNonProfileView || 'shop');
       } else {
@@ -299,40 +362,37 @@
     });
   });
 
+  if (signupRole && signupRoleHint) {
+    signupRole.addEventListener('change', () => {
+      signupRoleHint.classList.toggle('hidden', signupRole.value !== 'shop_owner');
+    });
+  }
+
   if (loginForm) {
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(loginForm);
-      const phone = String(fd.get('phone') || '').replace(/\D/g, '');
+      const phone = window.Utils.normalizePhone(fd.get('phone'));
       const password = String(fd.get('password') || '');
-      if (phone.length !== 10) {
-        showAuthError(window.I18N ? window.I18N.t('auth_invalid_phone') : 'Enter a valid 10-digit phone number.');
+      if (!window.Utils.isValidPhone(phone)) {
+        showAuthError(t('auth_invalid_phone'));
         return;
       }
-      if (password.length < 6) {
-        showAuthError(window.I18N ? window.I18N.t('auth_short_password') : 'Password must be at least 6 characters.');
+      if (!password) {
+        showAuthError(t('auth_enter_password'));
         return;
       }
 
+      setFormBusy(loginForm, true);
       try {
-        let user;
-        if (window.Api && window.Api.login) {
-          const data = await window.Api.login({ phone, password });
-          user = data.user;
-        } else {
-          const prev = getAuthUser();
-          user = { name: (prev && prev.phone === phone && prev.name) || 'Customer', phone };
-        }
-        setAuthUser(user);
+        const data = await window.Api.login({ phone, password });
         loginForm.reset();
-        closeAuthModal();
-        showToast(`Welcome back, ${user.name || 'Customer'}!`);
-        if (pendingCheckoutAfterAuth) {
-          pendingCheckoutAfterAuth = false;
-          openCheckoutModal();
-        }
+        showToast(`${t('welcome_back')}, ${(data.user && data.user.name) || ''}!`);
+        handleAuthSuccess(data);
       } catch (err) {
-        showAuthError(err.message || 'Login failed. Please try again.');
+        showAuthError(err.message || t('error_generic'));
+      } finally {
+        setFormBusy(loginForm, false);
       }
     });
   }
@@ -341,42 +401,132 @@
     signupForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(signupForm);
-      const name = String(fd.get('name') || '').trim();
-      const phone = String(fd.get('phone') || '').replace(/\D/g, '');
+      const name = String(fd.get('name') || '').replace(/\s+/g, ' ').trim();
+      const phone = window.Utils.normalizePhone(fd.get('phone'));
+      const email = String(fd.get('email') || '').trim();
       const password = String(fd.get('password') || '');
-      if (!name) return;
-      if (phone.length !== 10) {
-        showAuthError(window.I18N ? window.I18N.t('auth_invalid_phone') : 'Enter a valid 10-digit phone number.');
-        return;
+      const confirmPassword = String(fd.get('confirm_password') || '');
+      const role = String(fd.get('role') || '');
+
+      if (!name) return showAuthError(t('auth_name_required'));
+      if (!window.Utils.isValidPhone(phone)) return showAuthError(t('auth_invalid_phone'));
+      if (email && !window.Utils.isValidEmail(email)) return showAuthError(t('auth_invalid_email'));
+      const pwdProblem = window.Utils.passwordProblemKey(password);
+      if (pwdProblem) return showAuthError(t(pwdProblem));
+      if (password !== confirmPassword) return showAuthError(t('auth_password_mismatch'));
+      if (role !== 'retailer' && role !== 'shop_owner') return showAuthError(t('auth_choose_role'));
+
+      setFormBusy(signupForm, true);
+      try {
+        const data = await window.Api.signup({
+          name,
+          phone,
+          email,
+          password,
+          confirm_password: confirmPassword,
+          role,
+          preferred_lang: window.I18N ? window.I18N.lang : 'en'
+        });
+        signupForm.reset();
+        if (signupRoleHint) signupRoleHint.classList.add('hidden');
+        if (!data.session) {
+          // Account exists but auto sign-in failed: ask the user to sign in.
+          switchAuthTab('login');
+          showAuthError(t('signup_then_login'));
+          return;
+        }
+        showToast(role === 'shop_owner' ? t('signup_shop_owner_toast') : `${t('signup_done_toast')}, ${name}!`);
+        handleAuthSuccess(data, { justSignedUp: true });
+      } catch (err) {
+        showAuthError(err.message || t('error_generic'));
+      } finally {
+        setFormBusy(signupForm, false);
       }
-      if (password.length < 6) {
-        showAuthError(window.I18N ? window.I18N.t('auth_short_password') : 'Password must be at least 6 characters.');
+    });
+  }
+
+  if (ownerLoginForm) {
+    ownerLoginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(ownerLoginForm);
+      const username = String(fd.get('username') || '').trim();
+      const password = String(fd.get('password') || '');
+      if (!username || !password) {
+        showAuthError(t('auth_enter_username'));
         return;
       }
 
+      setFormBusy(ownerLoginForm, true);
       try {
-        let user;
-        if (window.Api && window.Api.signup) {
-          const data = await window.Api.signup({
-            name,
-            phone,
-            password,
-            preferred_lang: window.I18N ? window.I18N.lang : 'en'
-          });
-          user = data.user;
-        } else {
-          user = { name, phone };
-        }
-        setAuthUser(user);
-        signupForm.reset();
-        closeAuthModal();
-        showToast(`Account created for ${user.name || name}!`);
-        if (pendingCheckoutAfterAuth) {
-          pendingCheckoutAfterAuth = false;
-          openCheckoutModal();
-        }
+        const data = await window.Api.ownerLogin({ username, password });
+        ownerLoginForm.reset();
+        showToast(`${t('welcome_back')}, ${(data.user && data.user.name) || ''}!`);
+        handleAuthSuccess(data);
       } catch (err) {
-        showAuthError(err.message || 'Sign up failed. Please try again.');
+        showAuthError(err.message || t('error_generic'));
+      } finally {
+        setFormBusy(ownerLoginForm, false);
+      }
+    });
+  }
+
+  if (forgotForm) {
+    forgotForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const phone = window.Utils.normalizePhone(new FormData(forgotForm).get('phone'));
+      if (!window.Utils.isValidPhone(phone)) {
+        showAuthError(t('auth_invalid_phone'));
+        return;
+      }
+      showAuthError('');
+      setFormBusy(forgotForm, true);
+      try {
+        const data = await window.Api.forgotPassword(phone);
+        if (forgotSuccess) {
+          forgotSuccess.textContent = data.message || t('forgot_sent');
+          forgotSuccess.classList.remove('hidden');
+        }
+        const resetPhone = document.getElementById('reset-phone');
+        if (resetPhone) resetPhone.value = phone;
+      } catch (err) {
+        showAuthError(err.message || t('error_generic'));
+      } finally {
+        setFormBusy(forgotForm, false);
+      }
+    });
+  }
+
+  if (resetForm) {
+    resetForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(resetForm);
+      const phone = window.Utils.normalizePhone(fd.get('phone'));
+      const code = String(fd.get('code') || '').trim();
+      const newPassword = String(fd.get('new_password') || '');
+      const confirmPassword = String(fd.get('confirm_password') || '');
+      if (!window.Utils.isValidPhone(phone)) return showAuthError(t('auth_invalid_phone'));
+      if (!code) return showAuthError(t('auth_enter_code_required'));
+      const pwdProblem = window.Utils.passwordProblemKey(newPassword);
+      if (pwdProblem) return showAuthError(t(pwdProblem));
+      if (newPassword !== confirmPassword) return showAuthError(t('auth_password_mismatch'));
+
+      setFormBusy(resetForm, true);
+      try {
+        await window.Api.resetPassword({
+          phone,
+          code,
+          new_password: newPassword,
+          confirm_password: confirmPassword
+        });
+        resetForm.reset();
+        switchAuthTab('login');
+        const loginPhone = document.getElementById('login-phone');
+        if (loginPhone) loginPhone.value = phone;
+        showToast(t('reset_done_toast'));
+      } catch (err) {
+        showAuthError(err.message || t('error_generic'));
+      } finally {
+        setFormBusy(resetForm, false);
       }
     });
   }
@@ -397,7 +547,34 @@
     openAuthModal,
     closeAuthModal,
     getAuthUser,
+    setAuthUser,
     logout,
     showToast
   };
+
+  // Startup routing: signed-in users go to their home; guests see the welcome world
+  // (once per browser tab, unless they choose to explore the store).
+  const signedIn = Boolean(window.AccountView && window.AccountView.init());
+
+  // Direct links to the guest/staff screens: /#shop, /#admin, /#delivery (signed-out visitors only;
+  // signed-in users always stay on the home the server chose for them).
+  const DEEP_LINK_VIEWS = ['shop', 'admin', 'delivery'];
+  function deepLinkView() {
+    const view = String(window.location.hash || '').replace(/^#/, '');
+    return !getAuthUser() && DEEP_LINK_VIEWS.includes(view) ? view : null;
+  }
+  function openDeepLink() {
+    const view = deepLinkView();
+    if (!view) return false;
+    if (window.Welcome) window.Welcome.hide();
+    switchView(view);
+    return true;
+  }
+  window.addEventListener('hashchange', openDeepLink);
+
+  const openedDeepLink = !signedIn && openDeepLink();
+  if (window.Welcome && !openedDeepLink) {
+    if (signedIn || window.Welcome.wasDismissed()) window.Welcome.hide();
+    else window.Welcome.show();
+  }
 })();

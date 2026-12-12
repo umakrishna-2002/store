@@ -405,7 +405,7 @@
                 <a
                   class="btn btn-outline btn-sm"
                   href="https://wa.me/?text=${encodeURIComponent(
-                    `*Prakriti Organics — Order ${o.id}*\nStatus: ${t('status_' + o.status)}\nItems: ${itemsText}\nTotal: ₹${o.total} (${payLabel})\nAddress: ${o.address}${areaName ? ', ' + areaName : ''}`
+                    `*Sri Sai Lakshmi Organic Store — Order ${o.id}*\nStatus: ${t('status_' + o.status)}\nItems: ${itemsText}\nTotal: ₹${o.total} (${payLabel})\nAddress: ${o.address}${areaName ? ', ' + areaName : ''}`
                   )}"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -571,7 +571,7 @@
       profileContent.innerHTML = `
         <form id="seller-profile-form" class="admin-card">
           <strong>🏪 Store &amp; Owner Details</strong>
-          <input class="input" name="storeName" type="text" placeholder="Store Name" value="${esc(seller.storeName || 'Prakriti Organics')}" />
+          <input class="input" name="storeName" type="text" placeholder="Store Name" value="${esc(seller.storeName || 'Sri Sai Lakshmi Organic Store')}" />
           <input class="input" name="ownerName" type="text" placeholder="Owner Name" value="${esc(seller.ownerName || 'Srinivas Rao')}" />
           <input class="input" name="phone" type="tel" placeholder="Store Phone" value="${esc(seller.phone || '9848000001')}" />
           <input class="input" name="upiId" type="text" placeholder="Store UPI ID (e.g. prakriti@upi)" value="${esc(seller.upiId || 'prakriti.organics@upi')}" />

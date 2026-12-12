@@ -6,17 +6,17 @@ test.describe('Phase 1: Organic Store UI & Navigation (POM)', () => {
     const app = new AppPage(page);
     await app.goto();
 
-    await expect(app.brandTitle).toHaveText('Prakriti Organics');
+    await expect(app.brandTitle).toHaveText('Sri Sai Lakshmi Organic Store');
     await expect(app.productCards.first().locator('.product-name')).toHaveText('Foxtail Millet');
 
     // Switch to Telugu
     await app.toggleLanguage();
-    await expect(app.brandTitle).toHaveText('ప్రకృతి ఆర్గానిక్స్');
+    await expect(app.brandTitle).toHaveText('శ్రీ సాయి లక్ష్మి ఆర్గానిక్ స్టోర్');
     await expect(app.productCards.first().locator('.product-name')).toHaveText('కొర్రలు');
 
     // Switch back to English
     await app.toggleLanguage();
-    await expect(app.brandTitle).toHaveText('Prakriti Organics');
+    await expect(app.brandTitle).toHaveText('Sri Sai Lakshmi Organic Store');
     await expect(app.productCards.first().locator('.product-name')).toHaveText('Foxtail Millet');
   });
 

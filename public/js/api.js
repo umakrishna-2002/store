@@ -103,22 +103,31 @@
     if (pinType === 'admin') headers['x-admin-pin'] = getAdminPin();
     if (pinType === 'delivery') headers['x-delivery-pin'] = getDeliveryPin();
 
-    let res = await fetch(url, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined
-    });
-
-    // Silently refresh 1-hour JWT once if expired
-    if (res.status === 401 && auth) {
-      const newToken = await refreshAccessToken();
-      if (newToken) {
-        headers.Authorization = `Bearer ${newToken}`;
-        res = await fetch(url, {
+    const send = async () => {
+      try {
+        return await fetch(url, {
           method,
           headers,
           body: body !== undefined ? JSON.stringify(body) : undefined
         });
+      } catch (_) {
+        const err = new Error(
+          window.I18N ? window.I18N.t('error_offline') : "Can't reach the server. Please check your connection and try again."
+        );
+        err.status = 0;
+        err.offline = true;
+        throw err;
+      }
+    };
+
+    let res = await send();
+
+    // Silently refresh 1-hour JWT once if expired
+    if (res.status === 401 && auth && getSession()) {
+      const newToken = await refreshAccessToken().catch(() => null);
+      if (newToken) {
+        headers.Authorization = `Bearer ${newToken}`;
+        res = await send();
       }
     }
 
@@ -200,11 +209,11 @@
     // Public
     getProducts: (params = '') => request(`/api/products${params}`),
     getAreas: () => request('/api/areas'),
-    // Customer Auth
-    signup: async ({ name, phone, password, preferred_lang }) => {
+    // Accounts: sign up / sign in (responses include the server-decided `route`)
+    signup: async ({ name, phone, email, password, confirm_password, role, preferred_lang }) => {
       const data = await request('/api/auth', {
         method: 'POST',
-        body: { action: 'signup', name, phone, password, preferred_lang }
+        body: { action: 'signup', name, phone, email, password, confirm_password, role, preferred_lang }
       });
       if (data.session) setSession(data.session);
       if (data.user) setUser(data.user);
@@ -219,6 +228,57 @@
       if (data.user) setUser(data.user);
       return data;
     },
+    ownerLogin: async ({ username, password }) => {
+      const data = await request('/api/auth', {
+        method: 'POST',
+        body: { action: 'owner_login', username, password }
+      });
+      if (data.session) setSession(data.session);
+      if (data.user) setUser(data.user);
+      return data;
+    },
+    forgotPassword: (phone) => request('/api/auth', { method: 'POST', body: { action: 'forgot_password', phone } }),
+    resetPassword: ({ phone, code, new_password, confirm_password }) =>
+      request('/api/auth', {
+        method: 'POST',
+        body: { action: 'reset_password', phone, code, new_password, confirm_password }
+      }),
+    // Signed-in account (role + status checked on the server for every call)
+    getMe: async () => {
+      const data = await request('/api/account/me', { auth: true });
+      if (data.user) setUser(data.user);
+      return data;
+    },
+    getRetailerHome: () => request('/api/account/retailer', { auth: true }),
+    getSellerHome: () => request('/api/account/seller', { auth: true }),
+    changePassword: ({ current_password, new_password, confirm_password }) =>
+      request('/api/account/change-password', {
+        method: 'POST',
+        body: { current_password, new_password, confirm_password },
+        auth: true
+      }),
+    // Main Owner
+    ownerGetSummary: () => request('/api/account/owner/summary', { auth: true }),
+    ownerGetApplications: (status = 'pending') =>
+      request(`/api/account/owner/applications?status=${encodeURIComponent(status)}`, { auth: true }),
+    ownerReviewApplication: (id, decision, reason) =>
+      request(`/api/account/owner/applications/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: { decision, reason },
+        auth: true
+      }),
+    ownerGetUsers: (role = '') =>
+      request(`/api/account/owner/users${role ? `?role=${encodeURIComponent(role)}` : ''}`, { auth: true }),
+    ownerGetResetRequests: (status = 'active') =>
+      request(`/api/account/owner/reset-requests?status=${encodeURIComponent(status)}`, { auth: true }),
+    ownerIssueResetCode: (id) =>
+      request(`/api/account/owner/reset-requests/${encodeURIComponent(id)}/code`, { method: 'POST', auth: true }),
+    ownerDismissResetRequest: (id) =>
+      request(`/api/account/owner/reset-requests/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: { status: 'dismissed' },
+        auth: true
+      }),
     // Customer Profile & Wishlist
     getProfile: () => request('/api/profile', { auth: true }),
     updateProfile: (payload) => request('/api/profile', { method: 'PUT', body: payload, auth: true }),

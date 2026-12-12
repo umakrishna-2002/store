@@ -7,17 +7,94 @@
   <meta name="theme-color" content="#1f4e3d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>Prakriti Organics • Organic Grains, Pulses &amp; Millets</title>
+  <title>Sri Sai Lakshmi Organic Store • Organic Grains, Pulses &amp; Millets</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 
 <body>
+  <!-- Phase 1 (Marketplace): Full-screen animated welcome world -->
+  <section id="welcome-screen" class="welcome-screen" aria-labelledby="welcome-shop-name">
+    <div class="welcome-scene" aria-hidden="true">
+      <div class="welcome-sun"></div>
+      <div class="welcome-rays"></div>
+      <svg class="welcome-landscape" viewBox="0 0 1440 600" preserveAspectRatio="xMidYMax slice" focusable="false">
+        <defs>
+          <linearGradient id="hill-far" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#7fae6a" />
+            <stop offset="1" stop-color="#4f8a4b" />
+          </linearGradient>
+          <linearGradient id="hill-mid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#4c8a48" />
+            <stop offset="1" stop-color="#2c6539" />
+          </linearGradient>
+          <linearGradient id="hill-near" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2a5e36" />
+            <stop offset="1" stop-color="#143823" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#hill-far)" opacity="0.85"
+          d="M0 300 C180 230 330 250 480 280 C640 312 760 220 930 230 C1110 240 1250 300 1440 260 L1440 600 L0 600 Z" />
+        <g class="welcome-trees-far" fill="#3d7440">
+          <ellipse cx="250" cy="262" rx="26" ry="34" />
+          <rect x="247" y="288" width="6" height="18" fill="#2b4d2c" />
+          <ellipse cx="1010" cy="226" rx="22" ry="30" />
+          <rect x="1007" y="248" width="6" height="16" fill="#2b4d2c" />
+          <ellipse cx="1180" cy="262" rx="30" ry="38" />
+          <rect x="1177" y="292" width="6" height="18" fill="#2b4d2c" />
+        </g>
+        <path fill="url(#hill-mid)"
+          d="M0 390 C150 330 300 340 460 372 C640 408 780 330 960 340 C1140 350 1290 400 1440 360 L1440 600 L0 600 Z" />
+        <g class="welcome-trees-mid">
+          <rect x="138" y="318" width="9" height="46" fill="#3b2a1a" />
+          <circle cx="142" cy="300" r="34" fill="#2f6e3a" />
+          <circle cx="120" cy="318" r="24" fill="#357a40" />
+          <circle cx="166" cy="320" r="22" fill="#296234" />
+          <rect x="1288" y="322" width="9" height="46" fill="#3b2a1a" />
+          <circle cx="1292" cy="304" r="36" fill="#2f6e3a" />
+          <circle cx="1268" cy="322" r="24" fill="#357a40" />
+          <circle cx="1318" cy="324" r="22" fill="#296234" />
+        </g>
+        <path fill="url(#hill-near)"
+          d="M0 480 C200 430 380 452 560 470 C760 490 900 440 1080 446 C1250 452 1350 486 1440 470 L1440 600 L0 600 Z" />
+        <g class="welcome-plants" fill="#1f5a2f">
+          <path d="M70 600 C72 560 60 530 40 510 C70 522 86 548 88 600 Z" />
+          <path d="M96 600 C100 548 120 520 150 506 C128 530 116 560 114 600 Z" />
+          <path d="M1350 600 C1352 556 1340 528 1316 508 C1348 520 1366 548 1368 600 Z" />
+          <path d="M1378 600 C1382 552 1400 526 1430 512 C1410 536 1398 564 1396 600 Z" />
+        </g>
+      </svg>
+      <div id="welcome-leaves" class="welcome-leaves"></div>
+      <div id="welcome-particles" class="welcome-particles"></div>
+    </div>
+
+    <div class="welcome-topbar">
+      <button id="welcome-lang-toggle" class="welcome-lang-btn" type="button">EN | తెలుగు</button>
+    </div>
+
+    <div class="welcome-content">
+      <span class="welcome-badge">🌿 <span data-i18n="welcome_badge">Farm-fresh organic marketplace</span></span>
+      <h1 id="welcome-shop-name" class="welcome-title js-shop-name">Sri Sai Lakshmi Organic Store</h1>
+      <p id="welcome-slogan" class="welcome-slogan"></p>
+      <div class="welcome-actions">
+        <button id="welcome-signup-btn" class="btn welcome-btn welcome-btn-primary" type="button" data-i18n="auth_signup_tab">
+          Sign Up
+        </button>
+        <button id="welcome-signin-btn" class="btn welcome-btn welcome-btn-secondary" type="button" data-i18n="welcome_sign_in">
+          Sign In
+        </button>
+      </div>
+      <a id="welcome-about-link" class="welcome-explore" href="about.html" data-i18n="welcome_explore">
+        Explore about the company →
+      </a>
+    </div>
+  </section>
+
   <div class="app-shell">
     <!-- Top Header -->
     <header class="app-header">
       <button id="menu-btn" class="icon-btn" aria-label="Open menu" type="button">☰</button>
       <div class="brand-wrap">
-        <span class="brand-title" data-i18n="store_name">Prakriti Organics</span>
+        <span class="brand-title" data-i18n="store_name">Sri Sai Lakshmi Organic Store</span>
         <span class="brand-sub" data-i18n="store_tagline">Grains • Pulses • Millets</span>
       </div>
       <button id="lang-toggle" class="lang-btn" type="button">
@@ -31,7 +108,7 @@
     <aside id="sidebar" class="sidebar" aria-label="Role navigation">
       <div class="sidebar-header">
         <div>
-          <div class="sidebar-brand" data-i18n="store_name">Prakriti Organics</div>
+          <div class="sidebar-brand" data-i18n="store_name">Sri Sai Lakshmi Organic Store</div>
           <div class="sidebar-phase" data-i18n="phase_badge">Phase 1 • Demo Mode</div>
         </div>
         <button id="close-sidebar-btn" class="icon-btn" aria-label="Close menu" type="button">✕</button>
@@ -46,6 +123,10 @@
         <button id="sidebar-auth-btn" class="nav-item" type="button">
           <span class="nav-icon">🔐</span>
           <span data-i18n="auth_login_signup">Log In / Sign Up</span>
+        </button>
+        <button id="sidebar-account-btn" class="nav-item hidden" type="button">
+          <span class="nav-icon">🏡</span>
+          <span data-i18n="nav_my_account">My Account</span>
         </button>
 
         <div class="nav-section-label" data-i18n="nav_store_ops">Store Operations</div>
@@ -189,6 +270,58 @@
           <!-- Rendered by js/shop.js -->
         </div>
       </section>
+
+      <!-- VIEW 6: Retailer Home (Phase 1 placeholder) -->
+      <section id="view-retailer-home" class="view">
+        <div id="retailer-home-content" class="card-stack">
+          <!-- Rendered by js/accounts.js -->
+        </div>
+      </section>
+
+      <!-- VIEW 7: Shop Owner Home (approved sellers, Phase 1 placeholder) -->
+      <section id="view-seller-home" class="view">
+        <div id="seller-home-content" class="card-stack">
+          <!-- Rendered by js/accounts.js -->
+        </div>
+      </section>
+
+      <!-- VIEW 8: Account Status (Shop Owner pending / rejected) -->
+      <section id="view-account-status" class="view">
+        <div id="account-status-content" class="card-stack">
+          <!-- Rendered by js/accounts.js -->
+        </div>
+      </section>
+
+      <!-- VIEW 9: Main Owner Dashboard -->
+      <section id="view-owner" class="view">
+        <div class="section-head">
+          <h2 data-i18n="owner_title">Main Owner Dashboard</h2>
+          <button id="owner-refresh-btn" class="btn btn-outline btn-sm" type="button" data-i18n="owner_refresh">
+            Refresh
+          </button>
+        </div>
+
+        <div id="owner-password-banner" class="hidden"></div>
+        <div id="owner-kpi-strip" class="kpi-strip"></div>
+
+        <div class="tab-bar owner-tab-bar">
+          <button class="tab-btn active" data-owner-tab="applications" type="button">
+            <span data-i18n="owner_tab_applications">Applications</span>
+            <span id="owner-applications-badge" class="badge-pill hidden">0</span>
+          </button>
+          <button class="tab-btn" data-owner-tab="users" type="button" data-i18n="owner_tab_users">Users</button>
+          <button class="tab-btn" data-owner-tab="resets" type="button">
+            <span data-i18n="owner_tab_resets">Reset Requests</span>
+            <span id="owner-resets-badge" class="badge-pill hidden">0</span>
+          </button>
+          <button class="tab-btn" data-owner-tab="account" type="button" data-i18n="owner_tab_account">Account</button>
+        </div>
+
+        <div id="owner-applications-panel" class="owner-panel admin-panel active"></div>
+        <div id="owner-users-panel" class="owner-panel admin-panel"></div>
+        <div id="owner-resets-panel" class="owner-panel admin-panel"></div>
+        <div id="owner-account-panel" class="owner-panel admin-panel"></div>
+      </section>
     </main>
 
     <!-- Sticky Bottom Cart Bar -->
@@ -218,11 +351,11 @@
     <div id="auth-backdrop" class="backdrop hidden"></div>
     <dialog id="auth-modal" class="sheet-modal hidden" open aria-labelledby="auth-modal-title">
       <div class="sheet-header">
-        <h3 id="auth-modal-title" data-i18n="auth_welcome_title">Welcome to Prakriti Organics</h3>
+        <h3 id="auth-modal-title"><span data-i18n="auth_welcome_prefix">Welcome to</span> <span class="js-shop-name">Sri Sai Lakshmi Organic Store</span><span data-i18n="auth_welcome_suffix"></span></h3>
         <button id="close-auth-btn" class="icon-btn" aria-label="Close login" type="button">✕</button>
       </div>
       <div class="sheet-body">
-        <div class="auth-tabs" role="tablist">
+        <div id="auth-tabs" class="auth-tabs" role="tablist">
           <button id="auth-tab-login" class="auth-tab active" data-auth-tab="login" type="button" role="tab" aria-selected="true" data-i18n="auth_login_tab">
             Log In
           </button>
@@ -234,19 +367,24 @@
         <p id="auth-error" class="auth-error hidden" role="alert"></p>
 
         <!-- Log In Form -->
-        <form id="login-form" class="auth-form">
+        <form id="login-form" class="auth-form" novalidate>
           <div class="auth-field">
             <label for="login-phone" data-i18n="customer_phone">Phone Number</label>
-            <input id="login-phone" class="input" name="phone" type="tel" inputmode="numeric" maxlength="10" required
+            <input id="login-phone" class="input" name="phone" type="tel" inputmode="tel" maxlength="16" required autocomplete="tel"
               placeholder="10-digit mobile number" data-i18n-placeholder="auth_phone_placeholder" />
           </div>
           <div class="auth-field">
             <label for="login-password" data-i18n="auth_password_label">Password</label>
             <div class="password-wrap">
-              <input id="login-password" class="input" name="password" type="password" minlength="6" required
+              <input id="login-password" class="input" name="password" type="password" required autocomplete="current-password"
                 placeholder="Enter password" data-i18n-placeholder="auth_password_placeholder" />
               <button class="pwd-toggle-btn" type="button" data-toggle-pwd="login-password" aria-label="Show password">👁️</button>
             </div>
+          </div>
+          <div class="auth-row-end">
+            <button type="button" id="forgot-password-link" class="link-btn" data-auth-switch="forgot" data-i18n="auth_forgot_link">
+              Forgot password?
+            </button>
           </div>
           <button class="btn btn-primary auth-submit-btn" type="submit" data-i18n="auth_login_btn">
             Log In
@@ -255,27 +393,126 @@
             <span data-i18n="auth_no_account">New customer?</span>
             <button type="button" class="link-btn" data-auth-switch="signup" data-i18n="auth_signup_tab">Sign Up</button>
           </p>
+          <p class="auth-switch-hint">
+            <span data-i18n="auth_owner_hint">Main Owner?</span>
+            <button type="button" id="owner-login-link" class="link-btn" data-auth-switch="owner" data-i18n="auth_owner_link">
+              Sign in with username
+            </button>
+          </p>
+        </form>
+
+        <!-- Main Owner Sign In (username + password) -->
+        <form id="owner-login-form" class="auth-form hidden" novalidate>
+          <p class="auth-form-title" data-i18n="auth_owner_title">Main Owner sign in</p>
+          <div class="auth-field">
+            <label for="owner-username" data-i18n="auth_username_label">Username</label>
+            <input id="owner-username" class="input" name="username" type="text" autocomplete="username" required
+              autocapitalize="none" spellcheck="false" />
+          </div>
+          <div class="auth-field">
+            <label for="owner-password" data-i18n="auth_password_label">Password</label>
+            <div class="password-wrap">
+              <input id="owner-password" class="input" name="password" type="password" required autocomplete="current-password" />
+              <button class="pwd-toggle-btn" type="button" data-toggle-pwd="owner-password" aria-label="Show password">👁️</button>
+            </div>
+          </div>
+          <button class="btn btn-primary auth-submit-btn" type="submit" data-i18n="auth_login_btn">Log In</button>
+          <p class="auth-switch-hint">
+            <button type="button" class="link-btn" data-auth-switch="login" data-i18n="auth_back_to_login">← Back to sign in</button>
+          </p>
+        </form>
+
+        <!-- Forgot Password: request a reset from the Main Owner -->
+        <form id="forgot-form" class="auth-form hidden" novalidate>
+          <p class="auth-form-title" data-i18n="auth_forgot_title">Forgot your password?</p>
+          <p class="auth-form-hint" data-i18n="auth_forgot_hint">
+            Enter your registered phone number. The store owner will contact you with a one-time reset code.
+          </p>
+          <div class="auth-field">
+            <label for="forgot-phone" data-i18n="customer_phone">Phone Number</label>
+            <input id="forgot-phone" class="input" name="phone" type="tel" inputmode="tel" maxlength="16" required
+              autocomplete="tel" placeholder="10-digit mobile number" data-i18n-placeholder="auth_phone_placeholder" />
+          </div>
+          <p id="forgot-success" class="auth-success hidden" role="status"></p>
+          <button class="btn btn-primary auth-submit-btn" type="submit" data-i18n="auth_forgot_btn">Request Reset</button>
+          <p class="auth-switch-hint">
+            <span data-i18n="auth_have_code">Already have a reset code?</span>
+            <button type="button" class="link-btn" data-auth-switch="reset" data-i18n="auth_enter_code">Enter code</button>
+          </p>
+          <p class="auth-switch-hint">
+            <button type="button" class="link-btn" data-auth-switch="login" data-i18n="auth_back_to_login">← Back to sign in</button>
+          </p>
+        </form>
+
+        <!-- Reset Password with the owner-issued code -->
+        <form id="reset-form" class="auth-form hidden" novalidate>
+          <p class="auth-form-title" data-i18n="auth_reset_title">Set a new password</p>
+          <div class="auth-field">
+            <label for="reset-phone" data-i18n="customer_phone">Phone Number</label>
+            <input id="reset-phone" class="input" name="phone" type="tel" inputmode="tel" maxlength="16" required
+              autocomplete="tel" placeholder="10-digit mobile number" data-i18n-placeholder="auth_phone_placeholder" />
+          </div>
+          <div class="auth-field">
+            <label for="reset-code" data-i18n="auth_reset_code_label">Reset code</label>
+            <input id="reset-code" class="input" name="code" type="text" required autocomplete="one-time-code"
+              autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" maxlength="12" />
+          </div>
+          <div class="auth-field">
+            <label for="reset-password" data-i18n="auth_new_password_label">New password</label>
+            <div class="password-wrap">
+              <input id="reset-password" class="input" name="new_password" type="password" required autocomplete="new-password"
+                placeholder="Min 8 characters, letters + numbers" data-i18n-placeholder="auth_new_password_placeholder" />
+              <button class="pwd-toggle-btn" type="button" data-toggle-pwd="reset-password" aria-label="Show password">👁️</button>
+            </div>
+          </div>
+          <div class="auth-field">
+            <label for="reset-confirm" data-i18n="auth_confirm_password_label">Confirm password</label>
+            <input id="reset-confirm" class="input" name="confirm_password" type="password" required autocomplete="new-password" />
+          </div>
+          <button class="btn btn-primary auth-submit-btn" type="submit" data-i18n="auth_reset_btn">Reset Password</button>
+          <p class="auth-switch-hint">
+            <button type="button" class="link-btn" data-auth-switch="login" data-i18n="auth_back_to_login">← Back to sign in</button>
+          </p>
         </form>
 
         <!-- Sign Up Form -->
-        <form id="signup-form" class="auth-form hidden">
+        <form id="signup-form" class="auth-form hidden" novalidate>
           <div class="auth-field">
             <label for="signup-name" data-i18n="customer_name">Full Name</label>
-            <input id="signup-name" class="input" name="name" type="text" required
+            <input id="signup-name" class="input" name="name" type="text" required maxlength="100" autocomplete="name"
               placeholder="Your full name" data-i18n-placeholder="auth_name_placeholder" />
           </div>
           <div class="auth-field">
             <label for="signup-phone" data-i18n="customer_phone">Phone Number</label>
-            <input id="signup-phone" class="input" name="phone" type="tel" inputmode="numeric" maxlength="10" required
-              placeholder="10-digit mobile number" data-i18n-placeholder="auth_phone_placeholder" />
+            <input id="signup-phone" class="input" name="phone" type="tel" inputmode="tel" maxlength="16" required
+              autocomplete="tel" placeholder="10-digit mobile number" data-i18n-placeholder="auth_phone_placeholder" />
+          </div>
+          <div class="auth-field">
+            <label for="signup-email"><span data-i18n="auth_email_label">Email</span> <span class="field-optional" data-i18n="auth_optional">(optional)</span></label>
+            <input id="signup-email" class="input" name="email" type="email" autocomplete="email" maxlength="254"
+              placeholder="you@example.com" />
           </div>
           <div class="auth-field">
             <label for="signup-password" data-i18n="auth_password_label">Password</label>
             <div class="password-wrap">
-              <input id="signup-password" class="input" name="password" type="password" minlength="6" required
-                placeholder="Min 6 characters" data-i18n-placeholder="auth_new_password_placeholder" />
+              <input id="signup-password" class="input" name="password" type="password" required autocomplete="new-password"
+                placeholder="Min 8 characters, letters + numbers" data-i18n-placeholder="auth_new_password_placeholder" />
               <button class="pwd-toggle-btn" type="button" data-toggle-pwd="signup-password" aria-label="Show password">👁️</button>
             </div>
+          </div>
+          <div class="auth-field">
+            <label for="signup-confirm" data-i18n="auth_confirm_password_label">Confirm password</label>
+            <input id="signup-confirm" class="input" name="confirm_password" type="password" required autocomplete="new-password" />
+          </div>
+          <div class="auth-field">
+            <label for="signup-role" data-i18n="auth_role_label">I am a</label>
+            <select id="signup-role" class="input" name="role" required>
+              <option value="retailer" data-i18n="role_retailer" selected>Retailer (buyer)</option>
+              <option value="shop_owner" data-i18n="role_shop_owner">Shop Owner (seller)</option>
+            </select>
+            <small id="signup-role-hint" class="field-hint hidden" data-i18n="auth_shop_owner_hint">
+              Shop Owner accounts are reviewed by the store owner before seller access is enabled.
+            </small>
           </div>
           <button class="btn btn-primary auth-submit-btn" type="submit" data-i18n="auth_signup_btn">
             Create Account
@@ -336,12 +573,15 @@
   </div>
 
   <script src="js/utils.js"></script>
+  <script src="js/config.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/mock-data.js"></script>
   <script src="js/api.js"></script>
   <script src="js/shop.js"></script>
   <script src="js/admin.js"></script>
   <script src="js/delivery.js"></script>
+  <script src="js/accounts.js"></script>
+  <script src="js/welcome.js"></script>
   <script src="js/app.js"></script>
 </body>
 

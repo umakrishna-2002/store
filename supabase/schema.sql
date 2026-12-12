@@ -1,7 +1,12 @@
 -- ============================================================
--- Prakriti Organics — Phase 2 Database Schema (Supabase PostgreSQL)
+-- Sri Sai Lakshmi Organic Store — Database Schema (Supabase PostgreSQL)
 -- Source of Truth: Part 1 (Users & Wishlists) + Part 2 (Areas & Products)
 --                  + Part 3 (Orders, Order Items & Revenue View)
+--                  + Part 4 (Order integrity & security hardening)
+--                  + Part 5 (Marketplace accounts — Phase 1)
+--                  + Part 6 (Integrity & performance fixes from schema review)
+-- New project: run the whole file once. Existing project: Parts 4, 5 and 6
+-- are safe to re-run; run any of them that are not applied yet, in order.
 -- ============================================================
 
 -- ============================================================
@@ -438,3 +443,257 @@ REVOKE ALL ON FUNCTION public.place_order(jsonb, jsonb) FROM PUBLIC, anon, authe
 REVOKE ALL ON FUNCTION public.cancel_order(bigint, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.place_order(jsonb, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.cancel_order(bigint, uuid) TO service_role;
+
+
+-- ============================================================
+-- PART 5: Marketplace Accounts — Phase 1 (Sri Sai Lakshmi Organic Store)
+-- Retailer / Shop Owner / Main Owner roles, account status,
+-- shop-owner approvals, password-reset requests, rate limits & audit.
+-- Safe to re-run. If Parts 1-4 are already applied to your Supabase
+-- project, run ONLY this part in the SQL editor.
+-- Passwords are NEVER stored here: Supabase Auth keeps only a bcrypt hash.
+-- ============================================================
+
+-- 5a. Users: new roles, account status, owner username, last login.
+--     'customer' / 'admin' / 'delivery' are kept for existing accounts.
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE public.users ADD CONSTRAINT users_role_check
+  CHECK (role IN ('customer', 'admin', 'delivery', 'retailer', 'shop_owner', 'owner'));
+
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS username text;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS account_status text NOT NULL DEFAULT 'active';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS last_login_at timestamptz;
+
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_account_status_check;
+ALTER TABLE public.users ADD CONSTRAINT users_account_status_check
+  CHECK (account_status IN ('active', 'pending', 'approved', 'rejected'));
+
+-- The Main Owner signs in with a username instead of a phone number.
+ALTER TABLE public.users ALTER COLUMN phone DROP NOT NULL;
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_identifier_check;
+ALTER TABLE public.users ADD CONSTRAINT users_identifier_check
+  CHECK (phone IS NOT NULL OR username IS NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_key
+  ON public.users (lower(username)) WHERE username IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_users_role_status ON public.users (role, account_status);
+
+-- Profiles are created only by the server (POST /api/auth), never by the
+-- browser, so a user can never pick their own role or account status.
+DROP POLICY IF EXISTS "Users can insert own profile" ON public.users;
+REVOKE INSERT ON public.users FROM authenticated;
+
+-- 5b. Shop Owner applications (one per shop-owner account).
+CREATE TABLE IF NOT EXISTS public.shop_owner_applications (
+  id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id          uuid NOT NULL UNIQUE REFERENCES public.users(id) ON DELETE CASCADE,
+  status           text NOT NULL DEFAULT 'pending'
+                     CHECK (status IN ('pending', 'approved', 'rejected')),
+  submitted_at     timestamptz NOT NULL DEFAULT now(),
+  reviewed_by      uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  reviewed_at      timestamptz,
+  rejection_reason text
+);
+CREATE INDEX IF NOT EXISTS idx_shop_owner_applications_status
+  ON public.shop_owner_applications (status, submitted_at);
+
+-- 5c. Password reset requests (owner-assisted, single-use short-lived code).
+--     Only a SHA-256 hash of the reset code is stored — never a password.
+CREATE TABLE IF NOT EXISTS public.password_reset_requests (
+  id                     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id                uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  status                 text NOT NULL DEFAULT 'open'
+                           CHECK (status IN ('open', 'code_issued', 'completed', 'dismissed')),
+  requested_at           timestamptz NOT NULL DEFAULT now(),
+  handled_by             uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  handled_at             timestamptz,
+  reset_token_hash       text,
+  reset_token_expires_at timestamptz,
+  completed_at           timestamptz
+);
+CREATE INDEX IF NOT EXISTS idx_password_reset_requests_status
+  ON public.password_reset_requests (status, requested_at);
+CREATE INDEX IF NOT EXISTS idx_password_reset_requests_user
+  ON public.password_reset_requests (user_id);
+
+-- 5d. Auth events for rate limiting login / signup / reset endpoints.
+CREATE TABLE IF NOT EXISTS public.auth_events (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  kind       text NOT NULL,
+  key        text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_auth_events_lookup
+  ON public.auth_events (kind, key, created_at);
+
+-- 5e. Audit trail for Main Owner actions (approvals, reset codes, ...).
+CREATE TABLE IF NOT EXISTS public.admin_audit_log (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  actor_id    uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  action      text NOT NULL,
+  target_type text NOT NULL,
+  target_id   text,
+  details     jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created ON public.admin_audit_log (created_at);
+
+-- RLS on with NO policies: only the server (service_role) can read/write.
+ALTER TABLE public.shop_owner_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.password_reset_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.auth_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_audit_log ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.shop_owner_applications, public.password_reset_requests,
+              public.auth_events, public.admin_audit_log
+  FROM anon, authenticated;
+
+-- 5f. Approve / reject a Shop Owner in ONE transaction: application row,
+--     account status and audit record always change together.
+--     The owner may also reverse a decision (approved <-> rejected).
+CREATE OR REPLACE FUNCTION public.review_shop_owner_application(
+  p_application_id bigint,
+  p_decision       text,
+  p_reviewer       uuid,
+  p_reason         text DEFAULT NULL
+)
+RETURNS public.shop_owner_applications
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  v_app public.shop_owner_applications;
+BEGIN
+  IF p_decision IS NULL OR p_decision NOT IN ('approved', 'rejected') THEN
+    RAISE EXCEPTION 'INVALID_DECISION';
+  END IF;
+
+  -- Only the Main Owner may approve or reject (defence in depth: the API checks too).
+  IF NOT EXISTS (
+    SELECT 1 FROM public.users
+     WHERE id = p_reviewer AND role = 'owner' AND account_status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'NOT_AUTHORIZED';
+  END IF;
+
+  SELECT * INTO v_app
+    FROM public.shop_owner_applications
+   WHERE id = p_application_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'APPLICATION_NOT_FOUND';
+  END IF;
+
+  IF v_app.status = p_decision THEN
+    RAISE EXCEPTION 'INVALID_STATUS:%', v_app.status;
+  END IF;
+
+  UPDATE public.shop_owner_applications
+     SET status = p_decision,
+         reviewed_by = p_reviewer,
+         reviewed_at = now(),
+         rejection_reason = CASE
+           WHEN p_decision = 'rejected' THEN NULLIF(btrim(COALESCE(p_reason, '')), '')
+           ELSE NULL
+         END
+   WHERE id = p_application_id
+  RETURNING * INTO v_app;
+
+  UPDATE public.users
+     SET account_status = p_decision,
+         updated_at = now()
+   WHERE id = v_app.user_id
+     AND role = 'shop_owner';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'APPLICATION_NOT_FOUND';
+  END IF;
+
+  INSERT INTO public.admin_audit_log (actor_id, action, target_type, target_id, details)
+  VALUES (
+    p_reviewer,
+    'shop_owner_' || p_decision,
+    'shop_owner_application',
+    v_app.id::text,
+    jsonb_build_object('user_id', v_app.user_id, 'reason', v_app.rejection_reason)
+  );
+
+  RETURN v_app;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.review_shop_owner_application(bigint, text, uuid, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.review_shop_owner_application(bigint, text, uuid, text)
+  TO service_role;
+
+
+-- ============================================================
+-- PART 6: Integrity & Performance Fixes (schema review)
+-- Safe to re-run. Run after Part 5.
+-- ============================================================
+
+-- 6a. At most ONE active password-reset request per user. The API checks
+--     before inserting, but two quick "Forgot password" taps could both pass
+--     that check; the database now guarantees it. Older duplicates (if any)
+--     are closed first, keeping the newest one.
+UPDATE public.password_reset_requests r
+   SET status = 'dismissed',
+       reset_token_hash = NULL,
+       reset_token_expires_at = NULL
+ WHERE r.status IN ('open', 'code_issued')
+   AND EXISTS (
+     SELECT 1 FROM public.password_reset_requests n
+      WHERE n.user_id = r.user_id
+        AND n.status IN ('open', 'code_issued')
+        AND n.id > r.id
+   );
+CREATE UNIQUE INDEX IF NOT EXISTS password_reset_requests_one_active_key
+  ON public.password_reset_requests (user_id)
+  WHERE status IN ('open', 'code_issued');
+
+-- 6b. There is exactly one Main Owner account.
+CREATE UNIQUE INDEX IF NOT EXISTS users_single_owner_key
+  ON public.users (role)
+  WHERE role = 'owner';
+
+-- 6c. Account status must make sense for the role:
+--     Shop Owners move pending -> approved / rejected; everyone else is active.
+--     NOT VALID = existing rows are not re-checked, new and changed rows are.
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_role_status_check;
+ALTER TABLE public.users ADD CONSTRAINT users_role_status_check CHECK (
+  (role = 'shop_owner' AND account_status IN ('pending', 'approved', 'rejected'))
+  OR (role <> 'shop_owner' AND account_status = 'active')
+) NOT VALID;
+
+-- 6d. Phone numbers are stored as 10 digits only (no +91, spaces or dashes),
+--     so "unique phone number" cannot be bypassed by a different spelling.
+--     Owner usernames are stored lower-case.
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_phone_format_check;
+ALTER TABLE public.users ADD CONSTRAINT users_phone_format_check
+  CHECK (phone IS NULL OR phone ~ '^[0-9]{10}$') NOT VALID;
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_username_format_check;
+ALTER TABLE public.users ADD CONSTRAINT users_username_format_check
+  CHECK (username IS NULL OR username ~ '^[a-z0-9_.-]{3,40}$') NOT VALID;
+
+-- 6e. Indexes for foreign keys that had none (faster joins, and deleting a
+--     user / product / area no longer scans whole tables).
+CREATE INDEX IF NOT EXISTS idx_users_area_id ON public.users (area_id);
+CREATE INDEX IF NOT EXISTS idx_wishlists_product_id ON public.wishlists (product_id);
+CREATE INDEX IF NOT EXISTS idx_orders_area_id ON public.orders (area_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_variant_id ON public.order_items (variant_id);
+CREATE INDEX IF NOT EXISTS idx_shop_owner_applications_reviewed_by
+  ON public.shop_owner_applications (reviewed_by);
+CREATE INDEX IF NOT EXISTS idx_password_reset_requests_handled_by
+  ON public.password_reset_requests (handled_by);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_log_actor_id ON public.admin_audit_log (actor_id);
+
+-- 6f. Supabase auto-grants new sequences in 'public' to the public keys.
+--     The Part 5 tables are server-only, so their id counters are too.
+REVOKE ALL ON SEQUENCE public.shop_owner_applications_id_seq,
+                       public.password_reset_requests_id_seq,
+                       public.auth_events_id_seq,
+                       public.admin_audit_log_id_seq
+  FROM anon, authenticated;
+
+-- 6g. Rate-limit events only matter for about an hour. The API deletes rows
+--     older than 2 days now and then; this index keeps that delete cheap.
+CREATE INDEX IF NOT EXISTS idx_auth_events_created ON public.auth_events (created_at);

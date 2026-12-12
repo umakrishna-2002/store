@@ -35,6 +35,18 @@ class AppPage {
   }
 
   async goto() {
+    // Phase 1 marketplace: guests first see the welcome world. These legacy store
+    // tests exercise the shop itself, so mark the welcome screen as already seen.
+    if (!this.welcomeSkipped) {
+      await this.page.addInitScript(() => {
+        try {
+          sessionStorage.setItem('organic_welcome_dismissed', '1');
+        } catch (_) {
+          // ignore storage errors
+        }
+      });
+      this.welcomeSkipped = true;
+    }
     await this.page.goto(this.appUrl);
   }
 
