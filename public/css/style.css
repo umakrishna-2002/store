@@ -109,8 +109,9 @@ h1, h2, h3, .brand-title, .sidebar-brand {
   border: none;
   color: inherit;
   font-size: 1.35rem;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
   border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
@@ -2116,4 +2117,146 @@ button:disabled,
 .about-page :focus-visible {
   outline: 3px solid #fff3c9;
   outline-offset: 3px;
+}
+
+/* Small phones (≤400px): keep the header to two lines so the page content stays visible */
+@media (max-width: 400px) {
+  .app-header {
+    gap: 6px;
+    padding: 10px 8px;
+  }
+
+  .brand-title {
+    font-size: 0.92rem;
+  }
+
+  .lang-btn {
+    padding: 6px 9px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .brand-sub {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile usability (phone audit)                                      */
+/* ------------------------------------------------------------------ */
+
+/* Form text at 16px: iPhone Safari zooms the whole page when a smaller field is tapped. */
+.input,
+.select,
+.textarea,
+.sort-select {
+  font-size: 1rem;
+}
+
+/* Touch screens: every control is at least ~40px to tap (Apple / Google guidance is 44-48px). */
+@media (pointer: coarse) {
+  .btn,
+  .auth-tab,
+  .tab-btn,
+  .pill,
+  .lang-btn,
+  .welcome-lang-btn {
+    min-height: 40px;
+  }
+
+  .about-back,
+  .welcome-explore {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .qty-stepper button {
+    width: 38px;
+    height: 38px;
+  }
+
+  /* Never squeeze the +/- buttons: on very narrow cards the stepper moves under the price instead. */
+  .qty-stepper button {
+    flex-shrink: 0;
+  }
+
+  .product-footer {
+    flex-wrap: wrap;
+  }
+
+  /* Seller product editor: finger-sized price/stock boxes (16px text stops iPhone zoom) and buttons. */
+  .admin-prod-inputs input {
+    min-height: 40px;
+    font-size: 1rem;
+  }
+
+  .btn-xs {
+    min-width: 40px;
+  }
+
+  /* The whole In Stock label is the tap target for its checkbox. */
+  .stock-toggle {
+    min-height: 40px;
+  }
+
+  .fav-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .pwd-toggle-btn {
+    right: 2px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  /* Small chips and in-sentence links keep their look but get a bigger invisible tap area. */
+  .fav-btn::after,
+  .link-btn::after,
+  .variant-btn::after {
+    content: '';
+    position: absolute;
+  }
+
+  .fav-btn::after {
+    inset: -2px;
+  }
+
+  .link-btn,
+  .variant-btn {
+    position: relative;
+  }
+
+  .link-btn::after {
+    inset: -13px -4px;
+  }
+
+  .variant-btn {
+    min-height: 32px;
+  }
+
+  .variant-btn::after {
+    inset: -4px 0;
+  }
+}
+
+/* Narrow phones: keep the search box usable next to the sort menu. */
+@media (max-width: 400px) {
+  .search-sort-row .search-wrap {
+    min-width: 0;
+  }
+
+  .search-sort-row .sort-select {
+    min-width: 0;
+    max-width: 40%;
+    flex: 0 1 auto;
+    text-overflow: ellipsis;
+  }
+}
+
+/* The cart bar is shown on customer screens only. */
+body[data-role]:not([data-role="customer"]) #cart-bar {
+  display: none !important;
 }

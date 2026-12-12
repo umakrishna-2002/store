@@ -6,6 +6,7 @@
  * Test-only control routes (never part of the real app):
  *   POST /__test__/reset   → wipe all fake data
  *   GET  /__test__/state   → snapshot of fake tables (no passwords)
+ *   POST /__test__/insert  → { table, rows } insert seed rows (products, areas, orders...)
  */
 const http = require('http');
 const path = require('path');
@@ -34,6 +35,23 @@ http
       fake.reset();
       res.setHeader('Content-Type', 'application/json');
       return res.end('{"ok":true}');
+    }
+    if (req.url === '/__test__/insert' && req.method === 'POST') {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', async () => {
+        res.setHeader('Content-Type', 'application/json');
+        try {
+          const { table, rows } = JSON.parse(raw);
+          const { data, error } = await fake.createFakeClient().from(table).insert(rows).select('*');
+          res.statusCode = error ? 400 : 200;
+          res.end(JSON.stringify(error ? { error } : { rows: data }));
+        } catch (err) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ error: err.message }));
+        }
+      });
+      return undefined;
     }
     if (req.url === '/__test__/state' && req.method === 'GET') {
       res.setHeader('Content-Type', 'application/json');

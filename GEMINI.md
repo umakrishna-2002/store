@@ -62,7 +62,7 @@ Phase 2 (Active): Authentication, Authorization, Payments & Backend (Vercel + Su
 ---
 
 ## Marketplace Phase 1 (Sri Sai Lakshmi Organic Store): Welcome, Accounts & Approvals — Implemented
-Source: `Organic_Food_Marketplace_Phase_1_Project_Specification.pdf`. Phases 2–5 (inventory, retailer shopping, admin operations, hardening) are NOT started and need the owner's explicit approval.
+Source: `Organic_Food_Marketplace_Phase_1_Project_Specification.pdf`. Phases 3 (retailer shopping) and 4 (admin operations) were approved on 2026-12-12 and are connected to /api (see below). Phases 2 (inventory) and 5 (hardening) are NOT started and need the owner's explicit approval.
 
 - **Roles:** `retailer` (buyer, active on sign up), `shop_owner` (seller, `pending` until the Main Owner approves), `owner` (Main Owner, username login). Existing `customer` / `admin` / `delivery` rows keep working; `customer` is treated like a retailer.
 - **Brand & slogans:** `public/js/config.js` (`shopName`, 12 monthly slogans chosen from the visitor's month at runtime). The shop name is **Sri Sai Lakshmi Organic Store** everywhere (welcome, header, sidebar, sign-in sheet, About page, page title; Telugu: శ్రీ సాయి లక్ష్మి ఆర్గానిక్ స్టోర్ via `store_name`).
@@ -83,7 +83,17 @@ Source: `Organic_Food_Marketplace_Phase_1_Project_Specification.pdf`. Phases 2�
 - `POST /api/account/change-password`
 - Main Owner only: `GET /api/account/owner/summary`, `GET /api/account/owner/applications?status=`, `PATCH /api/account/owner/applications/[id]` (`{decision, reason}`), `GET /api/account/owner/users?role=`, `GET /api/account/owner/reset-requests?status=`, `POST /api/account/owner/reset-requests/[id]/code`, `PATCH /api/account/owner/reset-requests/[id]` (`{status:'dismissed'}`)
 
+## Marketplace Phases 3 & 4: Retailer shopping + admin operations — Connected to /api
+Approved by the owner on 2026-12-12. No new endpoints: the screens now use the existing ones.
+
+- **Store data:** `public/js/store.js` (was `mock-data.js`) holds products, areas and the signed-in retailer's orders loaded from `/api`; no sample data in the browser. The cart (`organic_cart`) is kept in this browser until the order is placed and is cleared on log out. Loaders live in `public/js/api.js` (`loadCatalog`, `loadMyOrders`, `loadFavorites`).
+- **Customer:** catalogue from `GET /api/products` + `/api/areas` (loading / error + retry / empty states). Checkout → `POST /api/orders/create` (server prices, stock, delivery fee); GPay / PhonePe opens Razorpay Checkout (UPI only) and confirms with `POST /api/payments/verify`. My Orders → `GET /api/orders`; Cancel → `POST /api/orders/cancel`; Reorder refills the cart. Hearts → `/api/wishlist` when signed in (this browser for guests). Profile → `GET/PUT /api/profile`.
+- **Seller / Admin & Delivery:** PIN screen first (kept in sessionStorage for the tab, Lock button forgets it; a wrong PIN re-locks). Admin uses `/api/admin/orders` (+ KPIs), status changes, product create / edit price & stock / In Stock / image (resized to 480px JPEG data URL) / delete, areas add / remove. `delivered` is set only from the Delivery screen.
+- **Caching:** catalogue responses send `Cache-Control: no-cache` to browsers and `CDN-Cache-Control` to Vercel, so customers never see a stale catalogue from their own browser.
+- **Demo mode** seeds the sample catalogue (`scripts/sample-catalog.js`) and two orders through the real endpoints. Admin PIN 1234, Delivery PIN 5678.
+- **Not done:** Razorpay end-to-end needs test keys (`RAZORPAY_KEY_ID`/`SECRET`); retrying payment for an unpaid UPI order; revenue report screen (`/api/admin/revenue` exists); assigning a delivery agent from the UI.
+
 ### Local development & tests
 - `npm run dev` → `scripts/dev-server.js` serves `public/` and runs `/api/*` like Vercel, reading `.env`.
-- `npm test` → Playwright. Marketplace tests (`tests/marketplace-phase1.spec.js`) run against `tests/support/test-server.js` (real handlers + in-memory fake Supabase); the owner bootstrap password is random per run.
+- `npm test` → Playwright (one worker: the UI suites share the test server's in-memory database). `tests/store-connected.spec.js` covers the connected store. Marketplace tests (`tests/marketplace-phase1.spec.js`) run against `tests/support/test-server.js` (real handlers + in-memory fake Supabase); the owner bootstrap password is random per run.
 - Vercel Hobby allows 12 serverless functions; `/api` now has exactly 12. Add new routes to an existing catch-all router.

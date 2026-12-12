@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { getAdminSupabase, sendJson } = require('../_lib/supabase');
+const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/supabase');
 const { requireCustomer, parseBody, normalizePhone } = require('../_lib/auth');
 const { mapOrderRpcError } = require('../_lib/orders');
 
@@ -132,7 +132,8 @@ module.exports = async function handler(req, res) {
       .in('id', Array.from(qtyByVariant.keys()));
 
     if (varErr || !variants) {
-      return sendJson(res, 500, { error: 'Failed to verify product prices', details: varErr?.message });
+      console.error('Failed to verify product prices', varErr?.message);
+      return sendJson(res, 500, { error: 'Failed to verify product prices' });
     }
 
     const variantMap = new Map(variants.map((v) => [Number(v.id), v]));
@@ -233,6 +234,8 @@ module.exports = async function handler(req, res) {
         : null
     });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/orders/create failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };

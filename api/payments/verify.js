@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { getAdminSupabase, sendJson } = require('../_lib/supabase');
+const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/supabase');
 const { requireCustomer, parseBody } = require('../_lib/auth');
 
 /**
@@ -90,7 +90,8 @@ module.exports = async function handler(req, res) {
       .maybeSingle();
 
     if (updErr) {
-      return sendJson(res, 500, { error: 'Failed to update payment status', details: updErr.message });
+      console.error('Failed to update payment status', updErr.message);
+      return sendJson(res, 500, { error: 'Failed to update payment status' });
     }
     if (!updated) {
       return sendJson(res, 409, { error: 'Payment for this order has already been recorded.' });
@@ -108,6 +109,8 @@ module.exports = async function handler(req, res) {
 
     return sendJson(res, 200, { verified: true, order: updated });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/payments/verify failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };

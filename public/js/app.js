@@ -71,16 +71,18 @@
     closeSidebar();
 
     if (viewName === 'shop' && window.ShopView) window.ShopView.render();
-    if (viewName === 'orders' && window.ShopView) window.ShopView.renderOrders();
+    if (viewName === 'orders' && window.ShopView) window.ShopView.refreshOrders();
     if (viewName === 'profile' && window.ShopView && window.ShopView.renderProfile) {
       window.ShopView.renderProfile(currentRole);
     }
-    if (viewName === 'admin' && window.AdminView) window.AdminView.render();
-    if (viewName === 'delivery' && window.DeliveryView) window.DeliveryView.render();
+    if (viewName === 'admin' && window.AdminView) window.AdminView.open();
+    if (viewName === 'delivery' && window.DeliveryView) window.DeliveryView.open();
     if (isAccount) window.AccountView.render(viewName);
 
     if (categoryTray) categoryTray.classList.add('hidden');
     const isCustomerView = currentRole === 'customer';
+    // The cart bar belongs to the customer screens only (never over Seller / Delivery / account pages)
+    document.body.dataset.role = currentRole;
     if (customerBottomNav) customerBottomNav.classList.toggle('hidden', !isCustomerView);
     if (adminBottomNav) adminBottomNav.classList.toggle('hidden', currentRole !== 'admin');
     if (bnavHome) bnavHome.classList.toggle('active', viewName === 'shop');

@@ -28,9 +28,17 @@ function getAdminSupabase() {
   });
 }
 
-function sendJson(res, statusCode, payload, cacheHeader) {
-  if (cacheHeader) {
-    res.setHeader('Cache-Control', cacheHeader);
+/**
+ * cache: a Cache-Control string, or { cdn } to let only the CDN (Vercel) cache the
+ * answer for a few seconds while browsers always ask again — so a customer never
+ * sees a stale catalogue after the seller changes it.
+ */
+function sendJson(res, statusCode, payload, cache) {
+  if (typeof cache === 'string') {
+    res.setHeader('Cache-Control', cache);
+  } else if (cache && cache.cdn) {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('CDN-Cache-Control', cache.cdn);
   }
   return res.status(statusCode).json(payload);
 }
@@ -46,6 +54,12 @@ function describeServerError(err) {
     return {
       status: 503,
       error: 'The store is not connected to its database yet, so sign up and log in are unavailable. Please contact the store owner.'
+    };
+  }
+  if (/Razorpay/i.test(msg)) {
+    return {
+      status: 503,
+      error: 'Online payment (GPay / PhonePe) is not available right now. Please choose Cash on Delivery or try again later.'
     };
   }
   if (/fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|network/i.test(msg)) {

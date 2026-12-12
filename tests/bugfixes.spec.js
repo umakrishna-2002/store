@@ -1,5 +1,11 @@
 const { test, expect } = require('@playwright/test');
 const { AppPage } = require('./pages/AppPage');
+const { seedStore } = require('./support/store-seed');
+
+let seeded;
+test.beforeEach(async ({ request }) => {
+  seeded = await seedStore(request, { orders: true });
+});
 
 test.describe('Regression: bug fixes (code review Dec 2026)', () => {
   test('Product names containing HTML are shown as text, never executed', async ({ page }) => {
@@ -8,6 +14,7 @@ test.describe('Regression: bug fixes (code review Dec 2026)', () => {
 
     const evilName = '<img src=x onerror="window.__xss=1">Evil Dal';
     await app.navigateTo('admin');
+    await app.unlockAdmin();
     await app.clickAdminTab('products');
     await page.locator('#toggle-add-product-btn').click();
     const form = page.locator('#admin-add-product-form');
@@ -17,6 +24,8 @@ test.describe('Regression: bug fixes (code review Dec 2026)', () => {
     await form.locator('button[type="submit"]').click();
 
     await expect(page.locator('#admin-products-panel')).toContainText(evilName);
+    await app.navigateTo('shop');
+    await expect(page.locator('#product-grid')).toContainText(evilName);
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
     await expect(page.locator('#admin-products-panel img[src="x"]')).toHaveCount(0);
   });
@@ -40,8 +49,10 @@ test.describe('Regression: bug fixes (code review Dec 2026)', () => {
     await app.goto();
 
     await app.navigateTo('admin');
-    const orderCard = page.locator('[data-admin-order-id="ORG-1001"]');
+    await app.unlockAdmin();
+    const code = seeded.orders[0].order_code;
+    const orderCard = page.locator(`[data-admin-order-id="${code}"]`);
     await orderCard.locator('[data-order-action="confirmed"]').click();
-    await expect(page.locator('[data-admin-order-id="ORG-1001"] .status-chip')).toHaveText('Packed');
+    await expect(page.locator(`[data-admin-order-id="${code}"] .status-chip`).first()).toHaveText('Packed');
   });
 });

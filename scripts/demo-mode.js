@@ -14,6 +14,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const fake = require(path.join(ROOT, 'tests/support/fake-supabase.js'));
+const { SAMPLE_PRODUCTS, SAMPLE_AREAS } = require('./sample-catalog');
 const supabaseLib = require(path.join(ROOT, 'api/_lib/supabase.js'));
 
 const DEMO_PASSWORD = 'Demo2026';
@@ -32,12 +33,12 @@ function isDemoNeeded() {
 }
 
 /** Call a real /api handler in-process and return { status, body }. */
-async function invoke(file, { method = 'POST', body, slug, token } = {}) {
+async function invoke(file, { method = 'POST', body, slug, token, headers = {} } = {}) {
   const handler = require(path.join(ROOT, file));
   const reply = { status: 200, body: null };
   const req = {
     method,
-    headers: token ? { authorization: `Bearer ${token}` } : {},
+    headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) },
     socket: { remoteAddress: '127.0.0.1' },
     query: slug ? { slug } : {},
     body
@@ -110,8 +111,58 @@ async function seed() {
     if (res.status !== 200) throw new Error(`Demo ${acc.decision} failed for ${acc.name}: ${res.body && res.body.error}`);
   }
 
+  await seedStore();
+
   // Sign-up rate limits count per IP; clear them so the visitor can sign up freely.
   fake.state.tables.auth_events = [];
+}
+
+function expectOk(res, what) {
+  if (res.status >= 300) throw new Error(`Demo ${what} failed: ${res.body && res.body.error}`);
+  return res.body;
+}
+
+/**
+ * Sample catalogue + a few orders, created through the real admin, order and
+ * delivery endpoints (the same calls the screens make).
+ */
+async function seedStore() {
+  const adminHeaders = { 'x-admin-pin': process.env.ADMIN_PIN };
+  const admin = (method, slug, body) =>
+    invoke('api/admin/[...slug].js', { method, slug, body, headers: adminHeaders });
+
+  for (const area of SAMPLE_AREAS) expectOk(await admin('POST', ['areas'], area), 'area');
+  const products = [];
+  for (const product of SAMPLE_PRODUCTS) {
+    products.push(expectOk(await admin('POST', ['products'], product), 'product').product);
+  }
+
+  const retailer = expectOk(await login(ACCOUNTS.retailer.phone), 'retailer sign-in');
+  const token = retailer.session.access_token;
+  const areaId = (await invoke('api/areas.js', { method: 'GET' })).body.areas[1].id;
+  const pack = (productIdx, weight) => products[productIdx].variants.find((v) => v.weight === weight).id;
+  const placeOrder = async (items, slot) =>
+    expectOk(
+      await invoke('api/orders/create.js', {
+        token,
+        body: {
+          items,
+          area_id: areaId,
+          address: 'H.No 4-2-18, Near Water Tank',
+          customer_name: ACCOUNTS.retailer.name,
+          customer_phone: ACCOUNTS.retailer.phone,
+          slot,
+          payment_method: 'cod'
+        }
+      }),
+      'order'
+    ).order;
+
+  // 1. Just placed (the seller can pack / dispatch / cancel it)
+  await placeOrder([{ variant_id: pack(0, '1kg'), qty: 2 }, { variant_id: pack(2, '1kg'), qty: 1 }], 'morning');
+  // 2. Out for delivery (the delivery partner can mark it delivered)
+  const second = await placeOrder([{ variant_id: pack(4, '5kg'), qty: 1 }, { variant_id: pack(3, '1kg'), qty: 1 }], 'evening');
+  expectOk(await admin('PATCH', ['orders', String(second.id)], { status: 'out_for_delivery' }), 'dispatch');
 }
 
 const esc = (s) =>
@@ -185,7 +236,7 @@ function indexPage(port) {
     'Demo pages — Sri Sai Lakshmi Organic Store',
     `<h1>Sri Sai Lakshmi Organic Store — demo pages</h1>
 <p class="note"><b>Demo mode:</b> the real database is not connected yet (no Supabase keys in <code>.env</code>), so the app runs on
-temporary sample data that resets when the server restarts. Once you add the keys and restart, demo mode switches off by itself.</p>
+a temporary in-memory database (sample products, areas and two orders) that resets when the server restarts. Every screen talks to the real <code>/api</code> endpoints. Once you add the keys and restart, demo mode switches off by itself.</p>
 <h2>Public pages</h2><ul>
 ${link('/demo/welcome', 'Welcome screen (shop name, slogan, Sign Up / Sign In)', '')}
 ${link('/about.html', 'About the company (shop name + cow photo)', '')}
@@ -195,7 +246,7 @@ ${link('/demo/store', 'Store (product catalogue, cart)', 'guest')}
 ${accountLinks}
 ${link('/demo/owner', 'Main Owner — dashboard (applications, users, reset requests)', `username ${process.env.OWNER_USERNAME} / ${DEMO_OWNER_PASSWORD}`)}
 </ul>
-<h2>Staff pages (older demo screens)</h2><ul>
+<h2>Staff pages</h2><ul>
 ${link('/demo/admin', 'Admin panel', `PIN ${process.env.ADMIN_PIN}`)}
 ${link('/demo/delivery', 'Delivery panel', `PIN ${process.env.DELIVERY_PIN}`)}
 </ul>

@@ -24,7 +24,8 @@ function mapOrderRpcError(error) {
       body: { error: 'Database is missing order functions. Run Part 4 of supabase/schema.sql.' }
     };
   }
-  return { status: 500, body: { error: 'Order update failed', details: msg } };
+  console.error('order function failed:', msg);
+  return { status: 500, body: { error: 'Order update failed. Please try again.' } };
 }
 
 module.exports = { mapOrderRpcError };

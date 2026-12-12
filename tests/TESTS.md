@@ -9,7 +9,9 @@ Phase 1: To ensure all the buttons and UI is well on the User or Home page and g
 2. Shop Grid, Weight Rate & Add to Cart: Verifies 6 product cards load → clicks 1kg weight pill on Foxtail Millet (rate updates to ₹120) → clicks + Add (button turns into 1 stepper and sticky bottom cart bar shows 1 item & ₹160).
 3. Product Detail Modal: Clicks a product name → verifies the slide-up detail modal opens with the product title and full description → clicks ✕ to close it.
 
-4. Sidebar Menu & Page Navigation: Clicks ☰ to open/close sidebar → navigates to My Orders / Track (verifies 2 orders + clicks 🏠 Home back to Shop) → navigates to Seller / Admin (clicks Products & Areas tabs) → navigates to Delivery View.
+4. Sidebar Menu & Page Navigation: Clicks ☰ to open/close sidebar → navigates to My Orders / Track (guests are asked to log in + clicks 🏠 Home back to Shop) → navigates to Seller / Admin (enters the admin PIN, clicks Products & Areas tabs) → navigates to Delivery View.
+
+(Since Phase 3/4 these run against the test server: tests/support/store-seed.js adds the sample catalogue through the real admin API before each test.)
 
 
 
@@ -40,3 +42,17 @@ Runs against tests/support/test-server.js (real /api handlers + in-memory fake S
 +  Setup problems (no .env keys, database unreachable, tables missing) give plain-language errors (503) instead of "Something went wrong".
 +  Direct links /#shop, /#admin, /#delivery open those screens; unknown links show the welcome screen.
 +  `npm run dev` without Supabase keys starts demo mode: /demo links sign in as every account type and land on the right screen; sign-up works.
+
+Connected store (Phase 3/4) — tests/store-connected.spec.js
+Every screen talks to /api; each test checks what was saved in the database afterwards.
+
+1. Store shows the database catalogue; a product added by the seller appears after reload; a failed load shows the reason + Try again; an empty store says so (no made-up products).
+2. Retailer places a COD order: name/phone prefilled, server prices (2 × ₹120 + ₹40 = ₹280), order + items saved, stock 20 → 18, order listed in My Orders.
+3. Stock ran out while shopping: checkout shows "Only 1 pack(s) left…", trims the cart, no order saved.
+4. GPay/PhonePe without Razorpay keys: plain message, nothing ordered, cart kept.
+5. Customer cancels a placed order: status cancelled, stock restored; out-for-delivery orders have no Cancel; Track by order code; Reorder refills the cart.
+6. Saved products (heart) and profile (name, area, address) are stored on the account and come back after reload; checkout is prefilled from the profile.
+7. Seller / Admin: wrong PIN refused; KPIs; Mark Packed → Out for Delivery saved; price/stock edit, In Stock switch, add product, delete product, add/remove area saved; shop shows the changes; Lock forgets the PIN.
+8. Delivery partner: wrong PIN refused; cash to collect ₹595; Mark Delivered → delivered + COD paid.
+9. Shop, checkout, orders, profile, admin and delivery fit a 360px phone (no sideways scroll).
+10. Cart bar only on customer screens; cart survives reload; logging out empties it.

@@ -1,4 +1,4 @@
-/* Phase 2: Frontend API Client (/api/*) with JWT auto-refresh & PIN headers */
+/* Frontend API client (/api/*): JWT auto-refresh, staff PIN headers, and loaders that fill window.Store */
 (function () {
   const SESSION_KEY = 'organic_auth_session';
   const USER_KEY = 'organic_auth_user';
@@ -142,57 +142,69 @@
   }
 
   /**
-   * Hydrate window.Store with live Supabase products & areas when /api is reachable.
-   * Gracefully falls back to Phase 1 mock data when opened statically without /api.
+   * Load products + delivery areas from the database into window.Store.
+   * `fresh` skips the 30-second CDN cache (used after the seller edits the catalogue).
    */
-  async function syncPublicCatalog() {
+  async function loadCatalog({ fresh = false } = {}) {
     if (!window.Store) return false;
+    const bust = fresh ? `?fresh=${Date.now()}` : '';
     try {
-      const [prodData, areaData] = await Promise.all([
-        request('/api/products'),
-        request('/api/areas')
-      ]);
-
-      if (Array.isArray(prodData.products) && prodData.products.length > 0) {
-        // A product without any pack size can't be priced or added to cart
-        const sellable = prodData.products.filter((p) => Array.isArray(p.variants) && p.variants.length > 0);
-        const mapped = sellable.map((p) => ({
-          id: p.id,
-          category: p.category,
-          name_en: p.name_en,
-          name_te: p.name_te || p.name_en,
-          desc_en: p.desc_en || '',
-          desc_te: p.desc_te || '',
-          tag_en: p.tag_en || '',
-          tag_te: p.tag_te || '',
-          image: p.image_url || '',
-          emoji: '🌾',
-          inStock: p.in_stock !== false,
-          variants: (p.variants || []).map((v) => ({
-            id: v.id,
-            weight: v.weight,
-            price: Number(v.price),
-            stock: v.stock_count === null ? 999 : Number(v.stock_count)
-          }))
-        }));
-        window.Store.products.splice(0, window.Store.products.length, ...mapped);
-        if (window.Store.pruneCart) window.Store.pruneCart();
-      }
-
-      if (Array.isArray(areaData.areas) && areaData.areas.length > 0) {
-        window.Store.areas.splice(0, window.Store.areas.length, ...areaData.areas);
-      }
-
+      const [prodData, areaData] = await Promise.all([request(`/api/products${bust}`), request(`/api/areas${bust}`)]);
+      window.Store.setCatalog(prodData.products, areaData.areas);
+      return true;
+    } catch (err) {
+      window.Store.setCatalogError(err.message);
+      return false;
+    } finally {
       if (window.ShopView && window.ShopView.render) window.ShopView.render();
+    }
+  }
+
+  /** True when the signed-in account may shop (retailer / customer, active). */
+  function canShop() {
+    const user = getUser();
+    if (!user || !getSession()) return false;
+    return window.AccountView ? window.AccountView.isRetailRole(user) : ['retailer', 'customer'].includes(user.role);
+  }
+
+  /** The signed-in retailer's own orders → window.Store.orders. */
+  async function loadMyOrders() {
+    if (!window.Store) return false;
+    if (!canShop()) {
+      window.Store.clearOrders();
+      return false;
+    }
+    window.Store.setOrdersLoading();
+    try {
+      const data = await request('/api/orders', { auth: true });
+      window.Store.setOrders(data.orders);
+      return true;
+    } catch (err) {
+      window.Store.setOrdersError(err.message);
+      return false;
+    }
+  }
+
+  /** Saved products: the account's wishlist when signed in, else this browser's list. */
+  async function loadFavorites() {
+    if (!window.Store) return false;
+    if (!canShop()) {
+      window.Store.loadGuestFavorites();
+      return false;
+    }
+    try {
+      const data = await request('/api/wishlist', { auth: true });
+      window.Store.useAccountFavorites(data.product_ids);
       return true;
     } catch (_) {
-      // Static local preview without /api — keep Phase 1 mock data seamlessly
+      window.Store.useAccountFavorites([]);
       return false;
     }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    syncPublicCatalog();
+    loadCatalog();
+    loadFavorites().then(() => window.ShopView && window.ShopView.render && window.ShopView.render());
   });
 
   window.Api = {
@@ -205,7 +217,10 @@
     setAdminPin,
     getDeliveryPin,
     setDeliveryPin,
-    syncPublicCatalog,
+    loadCatalog,
+    loadMyOrders,
+    loadFavorites,
+    canShop,
     // Public
     getProducts: (params = '') => request(`/api/products${params}`),
     getAreas: () => request('/api/areas'),

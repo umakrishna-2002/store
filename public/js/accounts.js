@@ -205,7 +205,7 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Retailer home (placeholder — shopping arrives in Phase 3)          */
+  /* Retailer home (shop + orders shortcuts)          */
   /* ------------------------------------------------------------------ */
 
   function renderRetailerHome() {
@@ -215,9 +215,12 @@
     el.innerHTML = `
       ${heroCard('🛒', t('retailer_home_kicker'), `${t('home_welcome')} ${user.name || ''}`.trim(), t('retailer_home_text'))}
       <div class="admin-card phase-note">
-        <strong>🌱 ${esc(t('coming_soon'))}</strong>
+        <strong>🛒 ${esc(t('retailer_shop_title'))}</strong>
         <p class="card-hint">${esc(t('retailer_phase_note'))}</p>
-        <button type="button" class="btn btn-primary btn-sm" data-account-action="browse">${esc(t('retailer_browse_btn'))}</button>
+        <div class="admin-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-account-action="browse">${esc(t('retailer_browse_btn'))}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-account-action="orders">${esc(t('retailer_orders_btn'))}</button>
+        </div>
       </div>
       ${accountDetailsCard(user)}
       ${changePasswordCard()}
@@ -786,6 +789,7 @@
       const action = accountAction.dataset.accountAction;
       if (action === 'logout' && window.App) window.App.logout();
       if (action === 'browse' && window.App) window.App.switchView('shop');
+      if (action === 'orders' && window.App) window.App.switchView('orders');
       if (action === 'refresh-status') {
         accountAction.disabled = true;
         refreshFromServer().finally(() => {

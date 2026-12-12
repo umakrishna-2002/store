@@ -1,4 +1,4 @@
-const { getAdminSupabase, sendJson } = require('./_lib/supabase');
+const { getAdminSupabase, sendJson, describeServerError } = require('./_lib/supabase');
 const { requireCustomer, parseBody } = require('./_lib/auth');
 
 /**
@@ -25,7 +25,8 @@ module.exports = async function handler(req, res) {
         .single();
 
       if (error) {
-        return sendJson(res, 404, { error: 'Profile not found', details: error.message });
+        console.error('Profile not found', error.message);
+        return sendJson(res, 404, { error: 'Profile not found' });
       }
       return sendJson(res, 200, { profile: data });
     }
@@ -66,11 +67,14 @@ module.exports = async function handler(req, res) {
       .single();
 
     if (error) {
-      return sendJson(res, 400, { error: 'Failed to update profile', details: error.message });
+      console.error('Failed to update profile', error.message);
+      return sendJson(res, 400, { error: 'Failed to update profile' });
     }
 
     return sendJson(res, 200, { profile: data });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    console.error('/api/profile failed:', err && err.message);
+    const problem = describeServerError(err);
+    return sendJson(res, problem.status, { error: problem.error });
   }
 };
