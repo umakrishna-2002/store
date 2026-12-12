@@ -222,22 +222,34 @@
     const variant = product.variants.find((v) => v.weight === weight);
     if (!variant) return;
 
+    // Never let the cart hold more packs than are in stock
+    const maxQty = product.inStock === false ? 0 : typeof variant.stock === 'number' ? variant.stock : Infinity;
+
     const existing = cart.find((c) => c.productId === productId && c.weight === weight);
     if (existing) {
-      existing.qty += delta;
+      existing.qty = Math.min(existing.qty + delta, maxQty);
       if (existing.qty <= 0) {
         cart = cart.filter((c) => !(c.productId === productId && c.weight === weight));
       }
-    } else if (delta > 0) {
+    } else if (delta > 0 && maxQty > 0) {
       cart.push({
         productId,
+        variantId: variant.id,
         name_en: product.name_en,
         name_te: product.name_te,
         weight: variant.weight,
         price: variant.price,
-        qty: delta
+        qty: Math.min(delta, maxQty)
       });
     }
+  }
+
+  /** Drop cart lines whose product/pack no longer exists (e.g. after a catalog refresh). */
+  function pruneCart() {
+    cart = cart.filter((c) => {
+      const prod = products.find((p) => p.id === c.productId);
+      return prod && prod.variants.some((v) => v.weight === c.weight);
+    });
   }
 
   function getCartQty(productId, weight) {
@@ -287,6 +299,17 @@
   function updateOrderStatus(orderId, newStatus) {
     const order = orders.find((o) => o.id === orderId);
     if (!order) return null;
+    if (order.status === 'cancelled' || order.status === 'delivered') return order;
+
+    // Cancelling puts the packs back on the shelf
+    if (newStatus === 'cancelled') {
+      order.items.forEach((item) => {
+        const prod = products.find((p) => p.id === item.productId);
+        const variant = prod && prod.variants.find((v) => v.weight === item.weight);
+        if (variant && typeof variant.stock === 'number') variant.stock += item.qty;
+      });
+    }
+
     order.status = newStatus;
     if (newStatus === 'delivered' && order.paymentMethod === 'cod') {
       order.paymentStatus = 'paid';
@@ -330,6 +353,7 @@
   function removeProduct(productId) {
     const idx = products.findIndex((p) => p.id === Number(productId));
     if (idx !== -1) products.splice(idx, 1);
+    pruneCart();
   }
 
   window.Store = {
@@ -345,6 +369,7 @@
     updateCart,
     getCartQty,
     clearCart,
+    pruneCart,
     placeOrder,
     updateOrderStatus,
     addProduct,

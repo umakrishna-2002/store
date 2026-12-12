@@ -1,5 +1,7 @@
 /* Phase 1: Delivery Partner View (Out for Delivery & Delivered cards) */
 (function () {
+  const esc = window.Utils.escapeHtml;
+  const safeImg = window.Utils.safeImageUrl;
   const deliveryList = document.getElementById('delivery-list');
   const deliveryCount = document.getElementById('delivery-count');
 
@@ -59,14 +61,14 @@
               const slotLabel = order.slot === 'evening' ? t('slot_evening') : t('slot_morning');
               const isCod = order.paymentMethod === 'cod';
               const payBadge = isCod
-                ? `<span class="status-chip chip-placed">${t('collect_cash')}: ₹${order.total}</span>`
-                : `<span class="status-chip chip-delivered">${t('paid_online')} (₹${order.total})</span>`;
+                ? `<span class="status-chip chip-placed">${t('collect_cash')}: ₹${esc(order.total)}</span>`
+                : `<span class="status-chip chip-delivered">${t('paid_online')} (₹${esc(order.total)})</span>`;
 
               const itemsHtml = order.items
                 .map(
                   (item) => `
                   <li>
-                    <span>${pick(item, 'name')} (${item.weight}) × ${item.qty}</span>
+                    <span>${esc(pick(item, 'name'))} (${esc(item.weight)}) × ${esc(item.qty)}</span>
                     <strong>₹${item.price * item.qty}</strong>
                   </li>`
                 )
@@ -74,25 +76,25 @@
 
               const actionBtn =
                 order.status === 'out_for_delivery'
-                  ? `<button class="btn btn-primary btn-sm" data-deliver-id="${order.id}" type="button">${t('mark_delivered')}</button>`
+                  ? `<button class="btn btn-primary btn-sm" data-deliver-id="${esc(order.id)}" type="button">${t('mark_delivered')}</button>`
                   : `<span class="status-chip chip-delivered">${t('status_delivered')}</span>`;
 
               return `
-                <article class="admin-card" data-delivery-order-id="${order.id}">
+                <article class="admin-card" data-delivery-order-id="${esc(order.id)}">
                   <div class="admin-card-head">
-                    <span class="admin-order-id">${order.id}</span>
+                    <span class="admin-order-id">${esc(order.id)}</span>
                     ${payBadge}
                   </div>
                   <div class="admin-meta">
-                    <div><strong>${order.customerName}</strong> • ${order.phone}</div>
-                    <div>📍 <strong>${areaName}</strong></div>
-                    <div>${order.address}</div>
+                    <div><strong>${esc(order.customerName)}</strong> • ${esc(order.phone)}</div>
+                    <div>📍 <strong>${esc(areaName)}</strong></div>
+                    <div>${esc(order.address)}</div>
                     <div>🕒 ${slotLabel}</div>
                   </div>
                   <ul class="admin-items-list">${itemsHtml}</ul>
                   <div class="admin-card-footer">
                     <div class="admin-actions">
-                      <a class="btn btn-outline btn-sm" href="tel:${order.phone}" style="text-decoration:none;">
+                      <a class="btn btn-outline btn-sm" href="tel:${esc(order.phone)}" style="text-decoration:none;">
                         ${t('call_customer')}
                       </a>
                       <a

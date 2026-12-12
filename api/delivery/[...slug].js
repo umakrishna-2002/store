@@ -69,6 +69,14 @@ module.exports = async function handler(req, res) {
         return sendJson(res, 404, { error: 'Order not found.' });
       }
 
+      // Only orders the seller has dispatched can be delivered
+      // (never a placed, cancelled, or already-delivered order).
+      if (existing.status !== 'out_for_delivery') {
+        return sendJson(res, 409, {
+          error: `Only orders that are out for delivery can be marked delivered (this one is "${existing.status}").`
+        });
+      }
+
       const nextPaymentStatus =
         existing.payment_method === 'cod' ? 'paid' : existing.payment_status;
 
@@ -80,11 +88,15 @@ module.exports = async function handler(req, res) {
           updated_at: new Date().toISOString()
         })
         .eq('id', orderId)
+        .eq('status', 'out_for_delivery')
         .select('id, order_code, status, payment_method, payment_status, updated_at')
-        .single();
+        .maybeSingle();
 
       if (updErr) {
         return sendJson(res, 500, { error: 'Failed to mark order delivered', details: updErr.message });
+      }
+      if (!updated) {
+        return sendJson(res, 409, { error: 'Order status changed meanwhile. Please refresh.' });
       }
 
       return sendJson(res, 200, { delivered: true, order: updated });

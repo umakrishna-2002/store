@@ -145,7 +145,9 @@
       ]);
 
       if (Array.isArray(prodData.products) && prodData.products.length > 0) {
-        const mapped = prodData.products.map((p) => ({
+        // A product without any pack size can't be priced or added to cart
+        const sellable = prodData.products.filter((p) => Array.isArray(p.variants) && p.variants.length > 0);
+        const mapped = sellable.map((p) => ({
           id: p.id,
           category: p.category,
           name_en: p.name_en,
@@ -165,6 +167,7 @@
           }))
         }));
         window.Store.products.splice(0, window.Store.products.length, ...mapped);
+        if (window.Store.pruneCart) window.Store.pruneCart();
       }
 
       if (Array.isArray(areaData.areas) && areaData.areas.length > 0) {

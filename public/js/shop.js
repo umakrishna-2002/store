@@ -1,5 +1,7 @@
 /* Phase 1: Customer Storefront, Cart, Checkout & Order Tracking */
 (function () {
+  const esc = window.Utils.escapeHtml;
+  const safeImg = window.Utils.safeImageUrl;
   const productGrid = document.getElementById('product-grid');
   const searchInput = document.getElementById('search-input');
   const sortSelect = document.getElementById('sort-select');
@@ -107,8 +109,8 @@
         const outOfStock = !p.inStock || variant.stock <= 0;
 
         const thumbHtml = p.image
-          ? `<img src="${p.image}" alt="${pick(p, 'name')}" />`
-          : `<span>${p.emoji || '🌾'}</span>`;
+          ? `<img src="${safeImg(p.image)}" alt="${esc(pick(p, 'name'))}" />`
+          : `<span>${esc(p.emoji || '🌾')}</span>`;
 
         const variantsHtml = p.variants
           .map(
@@ -117,9 +119,9 @@
               type="button"
               class="variant-btn ${v.weight === variant.weight ? 'active' : ''}"
               data-action="select-variant"
-              data-id="${p.id}"
-              data-weight="${v.weight}"
-            >${v.weight}</button>`
+              data-id="${esc(p.id)}"
+              data-weight="${esc(v.weight)}"
+            >${esc(v.weight)}</button>`
           )
           .join('');
 
@@ -132,21 +134,21 @@
               type="button"
               class="btn btn-primary btn-sm"
               data-action="add"
-              data-id="${p.id}"
-              data-weight="${variant.weight}"
+              data-id="${esc(p.id)}"
+              data-weight="${esc(variant.weight)}"
             >+ ${t('add_btn')}</button>`;
         } else {
           actionHtml = `
             <div class="qty-stepper">
-              <button type="button" data-action="dec" data-id="${p.id}" data-weight="${variant.weight}">−</button>
+              <button type="button" data-action="dec" data-id="${esc(p.id)}" data-weight="${esc(variant.weight)}">−</button>
               <span>${qty}</span>
-              <button type="button" data-action="inc" data-id="${p.id}" data-weight="${variant.weight}">+</button>
+              <button type="button" data-action="inc" data-id="${esc(p.id)}" data-weight="${esc(variant.weight)}">+</button>
             </div>`;
         }
 
         const isFav = window.Store.isFavorite && window.Store.isFavorite(p.id);
         const tagLabel = pick(p, 'tag');
-        const tagHtml = tagLabel ? `<span class="prod-tag">${tagLabel}</span>` : '';
+        const tagHtml = tagLabel ? `<span class="prod-tag">${esc(tagLabel)}</span>` : '';
 
         return `
           <article class="card product-card">
@@ -156,17 +158,17 @@
                 type="button"
                 class="fav-btn ${isFav ? 'active' : ''}"
                 data-action="toggle-fav"
-                data-id="${p.id}"
+                data-id="${esc(p.id)}"
                 aria-label="Toggle favorite"
               >${isFav ? '❤️' : '🤍'}</button>
-              <div class="product-thumb" data-action="open-detail" data-id="${p.id}">${thumbHtml}</div>
+              <div class="product-thumb" data-action="open-detail" data-id="${esc(p.id)}">${thumbHtml}</div>
             </div>
             <div class="product-info">
-              <div class="product-name" data-action="open-detail" data-id="${p.id}">${pick(p, 'name')}</div>
-              <div class="product-meta">${t('cat_' + p.category)}</div>
+              <div class="product-name" data-action="open-detail" data-id="${esc(p.id)}">${esc(pick(p, 'name'))}</div>
+              <div class="product-meta">${esc(formatCategoryLabel(p.category))}</div>
               <div class="variant-row">${variantsHtml}</div>
               <div class="product-footer">
-                <span class="price-tag">₹${variant.price}</span>
+                <span class="price-tag">₹${esc(variant.price)}</span>
                 ${actionHtml}
               </div>
             </div>
@@ -188,8 +190,8 @@
     const outOfStock = !p.inStock || variant.stock <= 0;
 
     const heroHtml = p.image
-      ? `<img src="${p.image}" alt="${pick(p, 'name')}" />`
-      : `<span>${p.emoji || '🌾'}</span>`;
+      ? `<img src="${safeImg(p.image)}" alt="${esc(pick(p, 'name'))}" />`
+      : `<span>${esc(p.emoji || '🌾')}</span>`;
 
     const variantsHtml = p.variants
       .map(
@@ -198,9 +200,9 @@
           type="button"
           class="variant-btn ${v.weight === variant.weight ? 'active' : ''}"
           data-detail-action="select-variant"
-          data-id="${p.id}"
-          data-weight="${v.weight}"
-        >${v.weight}</button>`
+          data-id="${esc(p.id)}"
+          data-weight="${esc(v.weight)}"
+        >${esc(v.weight)}</button>`
       )
       .join('');
 
@@ -213,30 +215,30 @@
           type="button"
           class="btn btn-primary"
           data-detail-action="add"
-          data-id="${p.id}"
-          data-weight="${variant.weight}"
+          data-id="${esc(p.id)}"
+          data-weight="${esc(variant.weight)}"
         >+ ${t('add_btn')}</button>`;
     } else {
       actionHtml = `
         <div class="qty-stepper">
-          <button type="button" data-detail-action="dec" data-id="${p.id}" data-weight="${variant.weight}">−</button>
+          <button type="button" data-detail-action="dec" data-id="${esc(p.id)}" data-weight="${esc(variant.weight)}">−</button>
           <span>${qty}</span>
-          <button type="button" data-detail-action="inc" data-id="${p.id}" data-weight="${variant.weight}">+</button>
+          <button type="button" data-detail-action="inc" data-id="${esc(p.id)}" data-weight="${esc(variant.weight)}">+</button>
         </div>`;
     }
 
     checkoutBody.innerHTML = `
       <div class="product-detail-hero">${heroHtml}</div>
       <div>
-        <div style="font-size:1.1rem;font-weight:700;margin-bottom:4px;">${pick(p, 'name')}</div>
-        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:10px;">${t('cat_' + p.category)}</div>
+        <div style="font-size:1.1rem;font-weight:700;margin-bottom:4px;">${esc(pick(p, 'name'))}</div>
+        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:10px;">${esc(formatCategoryLabel(p.category))}</div>
         <p style="font-size:0.9rem;color:var(--text);line-height:1.5;margin-bottom:12px;">
           ${pick(p, 'desc') || ''}
         </p>
         <div class="variant-row">${variantsHtml}</div>
       </div>
       <div class="product-footer" style="border-top:1px solid var(--border);padding-top:12px;">
-        <span class="price-tag" style="font-size:1.25rem;">₹${variant.price}</span>
+        <span class="price-tag" style="font-size:1.25rem;">₹${esc(variant.price)}</span>
         ${actionHtml}
       </div>
     `;
@@ -256,21 +258,29 @@
     }
 
     const { subtotal, deliveryFee, total } = window.Store.getCartSummary();
-    const saved = JSON.parse(localStorage.getItem('organic_customer') || '{}');
+    let saved = {};
+    try {
+      saved = {
+        ...JSON.parse(localStorage.getItem('organic_customer_profile') || '{}'),
+        ...JSON.parse(localStorage.getItem('organic_customer') || '{}')
+      };
+    } catch (_) {
+      saved = {};
+    }
 
     const itemsHtml = cart
       .map(
         (item) => `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);">
           <div>
-            <div style="font-weight:600;font-size:0.9rem;">${pick(item, 'name')}</div>
-            <div style="font-size:0.78rem;color:var(--muted);">${item.weight} • ₹${item.price}</div>
+            <div style="font-weight:600;font-size:0.9rem;">${esc(pick(item, 'name'))}</div>
+            <div style="font-size:0.78rem;color:var(--muted);">${esc(item.weight)} • ₹${esc(item.price)}</div>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
             <div class="qty-stepper">
-              <button type="button" data-checkout-action="dec" data-id="${item.productId}" data-weight="${item.weight}">−</button>
-              <span>${item.qty}</span>
-              <button type="button" data-checkout-action="inc" data-id="${item.productId}" data-weight="${item.weight}">+</button>
+              <button type="button" data-checkout-action="dec" data-id="${esc(item.productId)}" data-weight="${esc(item.weight)}">−</button>
+              <span>${esc(item.qty)}</span>
+              <button type="button" data-checkout-action="inc" data-id="${esc(item.productId)}" data-weight="${esc(item.weight)}">+</button>
             </div>
             <strong style="min-width:48px;text-align:right;">₹${item.price * item.qty}</strong>
           </div>
@@ -281,7 +291,7 @@
     const areaOptions = window.Store.areas
       .map(
         (a) =>
-          `<option value="${a.id}" ${Number(saved.areaId) === a.id ? 'selected' : ''}>${pick(a, 'name')}</option>`
+          `<option value="${esc(a.id)}" ${Number(saved.areaId) === a.id ? 'selected' : ''}>${esc(pick(a, 'name'))}</option>`
       )
       .join('');
 
@@ -302,13 +312,13 @@
       </div>
 
       <form id="checkout-form" style="display:flex;flex-direction:column;gap:10px;">
-        <input class="input" name="customerName" required placeholder="${t('customer_name')}" value="${saved.customerName || ''}" />
-        <input class="input" name="phone" type="tel" required pattern="[0-9]{10}" placeholder="${t('customer_phone')} (10 digits)" value="${saved.phone || ''}" />
+        <input class="input" name="customerName" required placeholder="${t('customer_name')}" value="${esc(saved.customerName || '')}" />
+        <input class="input" name="phone" type="tel" required pattern="[0-9]{10}" placeholder="${t('customer_phone')} (10 digits)" value="${esc(saved.phone || '')}" />
         <select class="select" name="areaId" required>
           <option value="">${t('select_area')}</option>
           ${areaOptions}
         </select>
-        <textarea class="textarea" name="address" rows="2" required placeholder="${t('address_label')}">${saved.address || ''}</textarea>
+        <textarea class="textarea" name="address" rows="2" required placeholder="${t('address_label')}">${esc(saved.address || '')}</textarea>
 
         <select class="select" name="slot" required>
           <option value="morning">${t('slot_morning')}</option>
@@ -329,8 +339,7 @@
 
   function statusChipClass(status) {
     if (status === 'placed') return 'chip-placed';
-    if (status === 'packed') return 'chip-packed';
-    if (status === 'confirmed') return 'chip-confirmed';
+    if (status === 'confirmed') return 'chip-packed';
     if (status === 'out_for_delivery') return 'chip-delivery';
     if (status === 'delivered') return 'chip-delivered';
     return 'chip-cancelled';
@@ -338,9 +347,8 @@
 
   function renderOrderStepper(status) {
     if (status === 'cancelled') return '';
-    const steps = ['placed', 'packed', 'out_for_delivery', 'delivered'];
-    const normalized = status === 'confirmed' ? 'packed' : status;
-    const currentIdx = Math.max(0, steps.indexOf(normalized));
+    const steps = ['placed', 'confirmed', 'out_for_delivery', 'delivered'];
+    const currentIdx = Math.max(0, steps.indexOf(status));
     return `
       <div class="order-stepper" aria-label="Order progress">
         ${steps
@@ -377,22 +385,22 @@
           .map((it) => `${pick(it, 'name')} (${it.weight}) × ${it.qty}`)
           .join(', ');
         const payLabel =
-          o.paymentMethod === 'online' ? t('paid_online') : `${t('collect_cash')}: ₹${o.total}`;
+          o.paymentMethod === 'online' ? t('paid_online') : `${t('collect_cash')}: ₹${esc(o.total)}`;
 
         return `
           <article class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong>${o.id}</strong>
+              <strong>${esc(o.id)}</strong>
               <span class="status-chip ${statusChipClass(o.status)}">${t('status_' + o.status)}</span>
             </div>
             ${renderOrderStepper(o.status)}
-            <div style="font-size:0.86rem;margin-bottom:6px;">${itemsText}</div>
+            <div style="font-size:0.86rem;margin-bottom:6px;">${esc(itemsText)}</div>
             <div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;">
-              ${o.customerName} • ${o.phone}<br/>
-              ${o.address}${areaName ? ', ' + areaName : ''}
+              ${esc(o.customerName)} • ${esc(o.phone)}<br/>
+              ${esc(o.address)}${areaName ? ', ' + esc(areaName) : ''}
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong style="color:var(--primary);">₹${o.total} <small style="font-weight:500;color:var(--muted);">(${payLabel})</small></strong>
+              <strong style="color:var(--primary);">₹${esc(o.total)} <small style="font-weight:500;color:var(--muted);">(${payLabel})</small></strong>
               <div class="admin-actions">
                 <a
                   class="btn btn-outline btn-sm"
@@ -405,9 +413,9 @@
                 >${t('whatsapp_share')}</a>
                 ${
                   o.status === 'placed'
-                    ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-order="${o.id}">${t('cancel_order')}</button>`
+                    ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-order="${esc(o.id)}">${t('cancel_order')}</button>`
                     : o.status === 'delivered'
-                    ? `<button type="button" class="btn btn-outline btn-sm" data-reorder-id="${o.id}">${t('reorder_btn')}</button>`
+                    ? `<button type="button" class="btn btn-outline btn-sm" data-reorder-id="${esc(o.id)}">${t('reorder_btn')}</button>`
                     : ''
                 }
               </div>
@@ -563,11 +571,11 @@
       profileContent.innerHTML = `
         <form id="seller-profile-form" class="admin-card">
           <strong>🏪 Store &amp; Owner Details</strong>
-          <input class="input" name="storeName" type="text" placeholder="Store Name" value="${seller.storeName || 'Prakriti Organics'}" />
-          <input class="input" name="ownerName" type="text" placeholder="Owner Name" value="${seller.ownerName || 'Srinivas Rao'}" />
-          <input class="input" name="phone" type="tel" placeholder="Store Phone" value="${seller.phone || '9848000001'}" />
-          <input class="input" name="upiId" type="text" placeholder="Store UPI ID (e.g. prakriti@upi)" value="${seller.upiId || 'prakriti.organics@upi'}" />
-          <textarea class="textarea" name="storeAddress" rows="2" placeholder="Store Address">${seller.storeAddress || 'Main Road, Organic Hub, Hyderabad'}</textarea>
+          <input class="input" name="storeName" type="text" placeholder="Store Name" value="${esc(seller.storeName || 'Prakriti Organics')}" />
+          <input class="input" name="ownerName" type="text" placeholder="Owner Name" value="${esc(seller.ownerName || 'Srinivas Rao')}" />
+          <input class="input" name="phone" type="tel" placeholder="Store Phone" value="${esc(seller.phone || '9848000001')}" />
+          <input class="input" name="upiId" type="text" placeholder="Store UPI ID (e.g. prakriti@upi)" value="${esc(seller.upiId || 'prakriti.organics@upi')}" />
+          <textarea class="textarea" name="storeAddress" rows="2" placeholder="Store Address">${esc(seller.storeAddress || 'Main Road, Organic Hub, Hyderabad')}</textarea>
           <button class="btn btn-primary btn-sm" type="submit">${t('admin_save')}</button>
         </form>
         <div class="admin-card">
@@ -614,9 +622,9 @@
       profileContent.innerHTML = `
         <form id="delivery-profile-form" class="admin-card">
           <strong>🛵 Partner Details</strong>
-          <input class="input" name="partnerName" type="text" placeholder="Delivery Partner Name" value="${partner.partnerName || 'Kiran Kumar'}" />
-          <input class="input" name="phone" type="tel" placeholder="Mobile Number" value="${partner.phone || '9848055555'}" />
-          <input class="input" name="vehicleNo" type="text" placeholder="Vehicle Number (e.g. TS09 AB 1234)" value="${partner.vehicleNo || 'TS09 EF 4821'}" />
+          <input class="input" name="partnerName" type="text" placeholder="Delivery Partner Name" value="${esc(partner.partnerName || 'Kiran Kumar')}" />
+          <input class="input" name="phone" type="tel" placeholder="Mobile Number" value="${esc(partner.phone || '9848055555')}" />
+          <input class="input" name="vehicleNo" type="text" placeholder="Vehicle Number (e.g. TS09 AB 1234)" value="${esc(partner.vehicleNo || 'TS09 EF 4821')}" />
           <label class="stock-toggle">
             <input type="checkbox" name="onDuty" ${partner.onDuty !== false ? 'checked' : ''} />
             <span>On Duty (Available for deliveries)</span>
@@ -663,7 +671,7 @@
     const areaOptions = window.Store.areas
       .map(
         (a) =>
-          `<option value="${a.id}" ${Number(saved.areaId) === a.id ? 'selected' : ''}>${pick(a, 'name')}</option>`
+          `<option value="${esc(a.id)}" ${Number(saved.areaId) === a.id ? 'selected' : ''}>${esc(pick(a, 'name'))}</option>`
       )
       .join('');
 
@@ -680,10 +688,10 @@
               return `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--border);">
                   <div>
-                    <strong>${pick(p, 'name')}</strong>
-                    <div style="font-size:0.76rem;color:var(--muted);">${firstVar ? `${firstVar.weight} • ₹${firstVar.price}` : ''}</div>
+                    <strong>${esc(pick(p, 'name'))}</strong>
+                    <div style="font-size:0.76rem;color:var(--muted);">${firstVar ? `${esc(firstVar.weight)} • ₹${esc(firstVar.price)}` : ''}</div>
                   </div>
-                  <button type="button" class="btn btn-outline btn-sm" data-profile-remove-fav="${p.id}">✕</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-profile-remove-fav="${esc(p.id)}">✕</button>
                 </div>
               `;
             })
@@ -700,11 +708,11 @@
               return `
                 <div style="padding:8px 0;border-top:1px dashed var(--border);font-size:0.84rem;">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
-                    <strong>${o.id}</strong>
+                    <strong>${esc(o.id)}</strong>
                     <span class="status-chip ${statusChipClass(o.status)}">${t('status_' + o.status)}</span>
                   </div>
-                  <div style="color:var(--muted);font-size:0.78rem;margin-bottom:4px;">${itemsText}</div>
-                  <strong style="color:var(--primary);">₹${o.total}</strong>
+                  <div style="color:var(--muted);font-size:0.78rem;margin-bottom:4px;">${esc(itemsText)}</div>
+                  <strong style="color:var(--primary);">₹${esc(o.total)}</strong>
                 </div>
               `;
             })
@@ -716,8 +724,8 @@
         <div class="admin-card auth-status-card">
           <div>
             <div style="font-size:0.76rem;color:var(--muted);">${t('auth_logged_in_as')}</div>
-            <strong>${authUser.name}</strong>
-            <div style="font-size:0.8rem;color:var(--muted);">+91 ${authUser.phone}</div>
+            <strong>${esc(authUser.name)}</strong>
+            <div style="font-size:0.8rem;color:var(--muted);">+91 ${esc(authUser.phone)}</div>
           </div>
           <button id="profile-logout-btn" type="button" class="btn btn-outline btn-sm">${t('auth_logout_btn')}</button>
         </div>
@@ -737,13 +745,13 @@
       ${authCardHtml}
       <form id="profile-form" class="admin-card">
         <strong>👤 ${t('profile_personal')}</strong>
-        <input class="input" name="customerName" type="text" placeholder="${t('customer_name')}" value="${saved.customerName || ''}" />
-        <input class="input" name="phone" type="tel" placeholder="${t('customer_phone')}" value="${saved.phone || ''}" />
+        <input class="input" name="customerName" type="text" placeholder="${t('customer_name')}" value="${esc(saved.customerName || '')}" />
+        <input class="input" name="phone" type="tel" placeholder="${t('customer_phone')}" value="${esc(saved.phone || '')}" />
         <select class="select" name="areaId">
           <option value="">${t('select_area')}</option>
           ${areaOptions}
         </select>
-        <textarea class="textarea" name="address" rows="2" placeholder="${t('address_label')}">${saved.address || ''}</textarea>
+        <textarea class="textarea" name="address" rows="2" placeholder="${t('address_label')}">${esc(saved.address || '')}</textarea>
         <button class="btn btn-primary btn-sm" type="submit">${t('admin_save')}</button>
       </form>
 
@@ -813,7 +821,7 @@
   }
 
   function formatCategoryLabel(cat) {
-    const key = `cat_${cat}`;
+    const key = `cat_${esc(cat)}`;
     const translated = t(key);
     if (translated && translated !== key) return translated;
     return String(cat || '')
@@ -838,8 +846,8 @@
     categoryPillsContainer.innerHTML = pills
       .map(
         (item) => `
-        <button class="pill ${activeCategory === item.key ? 'active' : ''}" data-category="${item.key}" type="button">
-          ${item.label}
+        <button class="pill ${activeCategory === item.key ? 'active' : ''}" data-category="${esc(item.key)}" type="button">
+          ${esc(item.label)}
         </button>`
       )
       .join('');

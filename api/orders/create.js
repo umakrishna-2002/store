@@ -1,12 +1,15 @@
+const crypto = require('crypto');
 const { getAdminSupabase, sendJson } = require('../_lib/supabase');
 const { requireCustomer, parseBody, normalizePhone } = require('../_lib/auth');
+const { mapOrderRpcError } = require('../_lib/orders');
 
 const FREE_DELIVERY_THRESHOLD = 500;
 const FLAT_DELIVERY_FEE = 40;
+const MAX_QTY_PER_LINE = 100;
 
 function generateOrderCode() {
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  const stamp = String(Date.now()).slice(-4);
+  const stamp = Date.now().toString(36).toUpperCase().slice(-5);
+  const rand = crypto.randomInt(100, 1000);
   return `ORG-${stamp}${rand}`;
 }
 
@@ -41,8 +44,8 @@ async function createRazorpayOrder(amountInRupees, receiptCode) {
 /**
  * POST /api/orders/create
  * Validates cart against DB prices, computes delivery fee (>=500 free, else 40),
- * deducts variant stock, creates Razorpay UPI order (if GPay/PhonePe),
- * and inserts parent order + child order_items.
+ * creates a Razorpay UPI order (if GPay/PhonePe), then — in ONE database
+ * transaction (public.place_order) — deducts stock and inserts the order + items.
  */
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -80,9 +83,23 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 400, { error: 'Name, 10-digit phone, delivery area, and address are required.' });
     }
 
+    // 1. Merge duplicate cart lines for the same pack so stock is checked on the real total
+    const qtyByVariant = new Map();
+    for (const item of rawItems) {
+      const variantId = Number(item && item.variant_id);
+      const qty = Number(item && item.qty);
+      if (!Number.isInteger(variantId) || variantId <= 0) {
+        return sendJson(res, 400, { error: 'Invalid variant_id in cart.' });
+      }
+      if (!Number.isInteger(qty) || qty <= 0 || qty > MAX_QTY_PER_LINE) {
+        return sendJson(res, 400, { error: `Item quantity must be a whole number between 1 and ${MAX_QTY_PER_LINE}.` });
+      }
+      qtyByVariant.set(variantId, (qtyByVariant.get(variantId) || 0) + qty);
+    }
+
     const admin = getAdminSupabase();
 
-    // 1. Verify active delivery area
+    // 2. Verify active delivery area
     const { data: area, error: areaErr } = await admin
       .from('areas')
       .select('id, name_en, is_active')
@@ -93,12 +110,7 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 400, { error: 'Selected delivery area is not available.' });
     }
 
-    // 2. Fetch real DB prices & stock for all requested variants
-    const variantIds = rawItems.map((i) => Number(i.variant_id)).filter((id) => Number.isInteger(id) && id > 0);
-    if (variantIds.length !== rawItems.length) {
-      return sendJson(res, 400, { error: 'Invalid variant_id in cart.' });
-    }
-
+    // 3. Fetch real DB prices & stock for all requested variants
     const { data: variants, error: varErr } = await admin
       .from('product_variants')
       .select(
@@ -117,22 +129,18 @@ module.exports = async function handler(req, res) {
         )
       `
       )
-      .in('id', variantIds);
+      .in('id', Array.from(qtyByVariant.keys()));
 
     if (varErr || !variants) {
       return sendJson(res, 500, { error: 'Failed to verify product prices', details: varErr?.message });
     }
 
-    const variantMap = new Map(variants.map((v) => [v.id, v]));
+    const variantMap = new Map(variants.map((v) => [Number(v.id), v]));
     let subtotal = 0;
     const verifiedItems = [];
 
-    for (const item of rawItems) {
-      const qty = Number(item.qty);
-      if (!Number.isInteger(qty) || qty <= 0) {
-        return sendJson(res, 400, { error: 'Item quantity must be a positive integer.' });
-      }
-      const v = variantMap.get(Number(item.variant_id));
+    for (const [variantId, qty] of qtyByVariant) {
+      const v = variantMap.get(variantId);
       if (!v || !v.products || !v.products.in_stock) {
         return sendJson(res, 400, { error: 'One or more items in your cart are unavailable.' });
       }
@@ -152,76 +160,64 @@ module.exports = async function handler(req, res) {
         category: v.products.category,
         weight: v.weight,
         unit_price: unitPrice,
-        qty,
-        current_stock: v.stock_count
+        qty
       });
     }
 
+    subtotal = Number(subtotal.toFixed(2));
     const deliveryFee = subtotal >= FREE_DELIVERY_THRESHOLD ? 0 : FLAT_DELIVERY_FEE;
     const total = Number((subtotal + deliveryFee).toFixed(2));
-    const orderCode = generateOrderCode();
+    let orderCode = generateOrderCode();
 
-    // 3. If UPI (GPay / PhonePe), create Razorpay order first
+    // 4. If UPI (GPay / PhonePe), create Razorpay order first.
+    //    If the DB step below fails, this Razorpay order simply stays unpaid.
     let razorpayOrder = null;
     if (paymentMethod === 'upi') {
       razorpayOrder = await createRazorpayOrder(total, orderCode);
     }
 
-    // 4. Deduct variant stock
-    for (const item of verifiedItems) {
-      if (item.current_stock !== null) {
-        const { error: stockErr } = await admin
-          .from('product_variants')
-          .update({ stock_count: Math.max(0, item.current_stock - item.qty) })
-          .eq('id', item.variant_id);
-        if (stockErr) {
-          return sendJson(res, 500, { error: 'Failed to update stock', details: stockErr.message });
-        }
-      }
-    }
+    // 5. Deduct stock + insert order + insert items atomically (supabase/schema.sql Part 4)
+    const orderPayload = {
+      order_code: orderCode,
+      user_id: auth.user.id,
+      area_id: area.id,
+      area_name_snapshot: area.name_en,
+      address,
+      customer_name: customerName,
+      customer_phone: customerPhone,
+      slot,
+      payment_method: paymentMethod,
+      payment_channel: paymentChannel,
+      razorpay_order_id: razorpayOrder ? razorpayOrder.id : null,
+      subtotal,
+      delivery_fee: deliveryFee,
+      total
+    };
 
-    // 5. Insert parent row into public.orders
-    const { data: order, error: orderErr } = await admin
-      .from('orders')
-      .insert({
-        order_code: orderCode,
-        user_id: auth.user.id,
-        area_id: area.id,
-        area_name_snapshot: area.name_en,
-        address,
-        customer_name: customerName,
-        customer_phone: customerPhone,
-        slot,
-        payment_method: paymentMethod,
-        payment_channel: paymentChannel,
-        payment_status: 'pending',
-        razorpay_order_id: razorpayOrder ? razorpayOrder.id : null,
-        status: 'placed',
-        subtotal: Number(subtotal.toFixed(2)),
-        delivery_fee: deliveryFee,
-        total
-      })
-      .select('*')
-      .single();
+    let { data: order, error: orderErr } = await admin.rpc('place_order', {
+      p_order: orderPayload,
+      p_items: verifiedItems
+    });
+
+    // Extremely rare order_code collision: retry once with a fresh code
+    if (orderErr && orderErr.code === '23505') {
+      orderCode = generateOrderCode();
+      orderPayload.order_code = orderCode;
+      ({ data: order, error: orderErr } = await admin.rpc('place_order', {
+        p_order: orderPayload,
+        p_items: verifiedItems
+      }));
+    }
 
     if (orderErr || !order) {
-      return sendJson(res, 500, { error: 'Failed to create order', details: orderErr?.message });
+      const mapped = mapOrderRpcError(orderErr);
+      return sendJson(res, mapped.status, mapped.body);
     }
 
-    // 6. Insert child rows into public.order_items
-    const itemRows = verifiedItems.map(({ current_stock, ...rest }) => ({
-      order_id: order.id,
-      ...rest
-    }));
-
-    const { data: insertedItems, error: itemsErr } = await admin
+    const { data: insertedItems } = await admin
       .from('order_items')
-      .insert(itemRows)
-      .select('*');
-
-    if (itemsErr) {
-      return sendJson(res, 500, { error: 'Order created, but failed to save items', details: itemsErr.message });
-    }
+      .select('*')
+      .eq('order_id', order.id);
 
     return sendJson(res, 201, {
       order,

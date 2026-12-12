@@ -34,10 +34,24 @@ module.exports = async function handler(req, res) {
     const body = parseBody(req);
     const updates = { updated_at: new Date().toISOString() };
 
-    if (typeof body.name === 'string') updates.name = body.name.trim();
-    if (typeof body.email === 'string') updates.email = body.email.trim() || null;
+    if (typeof body.name === 'string') {
+      const name = body.name.trim();
+      if (!name) return sendJson(res, 400, { error: 'Name cannot be empty.' });
+      updates.name = name.slice(0, 100);
+    }
+    if (typeof body.email === 'string') {
+      const email = body.email.trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return sendJson(res, 400, { error: 'Please enter a valid email address.' });
+      }
+      updates.email = email || null;
+    }
     if (body.area_id !== undefined) {
-      updates.area_id = body.area_id ? Number(body.area_id) : null;
+      const areaId = body.area_id ? Number(body.area_id) : null;
+      if (areaId !== null && (!Number.isInteger(areaId) || areaId <= 0)) {
+        return sendJson(res, 400, { error: 'Invalid delivery area.' });
+      }
+      updates.area_id = areaId;
     }
     if (typeof body.address === 'string') updates.address = body.address.trim();
     if (body.preferred_lang === 'en' || body.preferred_lang === 'te') {

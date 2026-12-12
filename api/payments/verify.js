@@ -49,7 +49,7 @@ module.exports = async function handler(req, res) {
     const admin = getAdminSupabase();
     const { data: order, error: fetchErr } = await admin
       .from('orders')
-      .select('id, user_id, razorpay_order_id, payment_status')
+      .select('id, user_id, payment_method, razorpay_order_id, razorpay_payment_id, payment_status, status')
       .eq('id', orderId)
       .single();
 
@@ -57,23 +57,53 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 404, { error: 'Order not found.' });
     }
 
-    if (order.razorpay_order_id && order.razorpay_order_id !== rzpOrderId) {
+    // The signature only proves payment for *a* Razorpay order. It must be the
+    // one created for THIS order (COD orders have none, so they can never match).
+    if (order.payment_method !== 'upi' || !order.razorpay_order_id || order.razorpay_order_id !== rzpOrderId) {
       return sendJson(res, 400, { error: 'Razorpay order ID mismatch.' });
     }
 
-    const { data: updated, error: updErr } = await admin
+    const selectCols = 'id, order_code, payment_status, razorpay_payment_id, status';
+
+    // Idempotent: a retried verify for an already-recorded payment succeeds quietly
+    if (order.payment_status !== 'pending') {
+      if (order.razorpay_payment_id === rzpPaymentId) {
+        const { data: current } = await admin.from('orders').select(selectCols).eq('id', order.id).single();
+        return sendJson(res, 200, { verified: true, order: current });
+      }
+      return sendJson(res, 409, { error: 'Payment for this order has already been recorded.' });
+    }
+
+    // Paid after the customer cancelled -> the money must be refunded
+    const nextStatus = order.status === 'cancelled' ? 'refund_needed' : 'paid';
+
+    let { data: updated, error: updErr } = await admin
       .from('orders')
       .update({
-        payment_status: 'paid',
+        payment_status: nextStatus,
         razorpay_payment_id: rzpPaymentId,
         updated_at: new Date().toISOString()
       })
       .eq('id', order.id)
-      .select('id, order_code, payment_status, razorpay_payment_id, status')
-      .single();
+      .eq('payment_status', 'pending')
+      .select(selectCols)
+      .maybeSingle();
 
     if (updErr) {
       return sendJson(res, 500, { error: 'Failed to update payment status', details: updErr.message });
+    }
+    if (!updated) {
+      return sendJson(res, 409, { error: 'Payment for this order has already been recorded.' });
+    }
+
+    // Order was cancelled between our read and our write: flag the refund
+    if (updated.status === 'cancelled' && updated.payment_status === 'paid') {
+      ({ data: updated } = await admin
+        .from('orders')
+        .update({ payment_status: 'refund_needed', updated_at: new Date().toISOString() })
+        .eq('id', order.id)
+        .select(selectCols)
+        .single());
     }
 
     return sendJson(res, 200, { verified: true, order: updated });

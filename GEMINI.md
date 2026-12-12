@@ -16,6 +16,8 @@ Phase 2 (Active): Authentication, Authorization, Payments & Backend (Vercel + Su
 - **Schema file:** `supabase/schema.sql` (PostgreSQL on Supabase).
 - **Tables & Views:** `users`, `wishlists`, `areas`, `products`, `product_variants`, `orders`, `order_items`, and `product_revenue_view`.
 - **Image Storage:** Product images are stored in **Supabase Storage**; only the public `image_url` is saved in `public.products`.
+- **Order Functions (Part 4 of schema.sql):** `place_order(p_order, p_items)` deducts stock and inserts the order + items in one transaction; `cancel_order(p_order_id, p_user_id)` cancels and restores stock. Both are executable by `service_role` only. The revenue view is not readable with the anon key.
+- **Order Status Flow:** `placed → confirmed (shown as "Packed") → out_for_delivery → delivered`; `cancelled` from any state before `delivered` (customers: only from `placed`). UPI orders cannot go out for delivery until paid.
 
 ---
 

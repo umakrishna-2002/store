@@ -1,10 +1,12 @@
 const { getAdminSupabase, sendJson } = require('../_lib/supabase');
 const { requireCustomer, parseBody } = require('../_lib/auth');
+const { mapOrderRpcError } = require('../_lib/orders');
 
 /**
  * POST /api/orders/cancel
  * Cancels the logged-in customer's own order ONLY when status = 'placed'.
- * Flips payment_status from 'paid' -> 'refund_needed' when applicable.
+ * Runs public.cancel_order in one transaction: locks the order, returns the
+ * packs to stock, and flips payment_status 'paid' -> 'refund_needed'.
  */
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -23,41 +25,26 @@ module.exports = async function handler(req, res) {
     }
 
     const admin = getAdminSupabase();
-    const { data: order, error: fetchErr } = await admin
-      .from('orders')
-      .select('id, order_code, user_id, status, payment_status')
-      .eq('id', orderId)
-      .single();
+    const { data: updated, error } = await admin.rpc('cancel_order', {
+      p_order_id: orderId,
+      p_user_id: auth.user.id
+    });
 
-    if (fetchErr || !order || order.user_id !== auth.user.id) {
-      return sendJson(res, 404, { error: 'Order not found.' });
+    if (error || !updated) {
+      const mapped = mapOrderRpcError(error);
+      return sendJson(res, mapped.status, mapped.body);
     }
 
-    if (order.status !== 'placed') {
-      return sendJson(res, 409, {
-        error: `Order cannot be cancelled because its status is already "${order.status}".`
-      });
-    }
-
-    const nextPaymentStatus =
-      order.payment_status === 'paid' ? 'refund_needed' : order.payment_status;
-
-    const { data: updated, error: updErr } = await admin
-      .from('orders')
-      .update({
-        status: 'cancelled',
-        payment_status: nextPaymentStatus,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', order.id)
-      .select('id, order_code, status, payment_status, updated_at')
-      .single();
-
-    if (updErr) {
-      return sendJson(res, 500, { error: 'Failed to cancel order', details: updErr.message });
-    }
-
-    return sendJson(res, 200, { cancelled: true, order: updated });
+    return sendJson(res, 200, {
+      cancelled: true,
+      order: {
+        id: updated.id,
+        order_code: updated.order_code,
+        status: updated.status,
+        payment_status: updated.payment_status,
+        updated_at: updated.updated_at
+      }
+    });
   } catch (err) {
     return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
   }

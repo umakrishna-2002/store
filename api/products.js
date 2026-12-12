@@ -47,7 +47,8 @@ module.exports = async function handler(req, res) {
     }
 
     if (q) {
-      const safe = q.replace(/[%_,]/g, '');
+      // Strip characters that have meaning inside a PostgREST or() filter / LIKE pattern
+      const safe = q.replace(/[%_,()*:"\\]/g, '').slice(0, 60);
       if (safe) {
         query = query.or(`name_en.ilike.%${safe}%,name_te.ilike.%${safe}%`);
       }

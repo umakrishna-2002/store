@@ -47,6 +47,11 @@ class AppPage {
   }
 
   async navigateTo(viewName) {
+    // "My Orders / Track" lives in the customer bottom nav ("Order Again"), not the sidebar
+    if (viewName === 'orders') {
+      await this.page.locator('#bnav-order-again').click();
+      return;
+    }
     await this.openSidebar();
     await this.page.locator(`.nav-item[data-view="${viewName}"]`).click();
   }

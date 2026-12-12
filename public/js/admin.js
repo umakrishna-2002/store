@@ -1,5 +1,7 @@
 /* Phase 1: Seller / Admin View (Orders, Products & Stock, Delivery Areas) */
 (function () {
+  const esc = window.Utils.escapeHtml;
+  const safeImg = window.Utils.safeImageUrl;
   const ordersPanel = document.getElementById('admin-orders-panel');
   const productsPanel = document.getElementById('admin-products-panel');
   const areasPanel = document.getElementById('admin-areas-panel');
@@ -14,7 +16,6 @@
 
   const STATUS_CHIP_CLASS = {
     placed: 'chip-placed',
-    packed: 'chip-packed',
     confirmed: 'chip-confirmed',
     out_for_delivery: 'chip-delivery',
     delivered: 'chip-delivered',
@@ -31,7 +32,7 @@
     if (!kpiStrip) return;
     const t = window.I18N.t;
     const pendingCount = window.Store.orders.filter(
-      (o) => o.status === 'placed' || o.status === 'packed'
+      (o) => o.status === 'placed' || o.status === 'confirmed'
     ).length;
     const revenue = window.Store.orders
       .filter((o) => o.status !== 'cancelled')
@@ -59,7 +60,7 @@
 
   function updateBadges() {
     const activeCount = window.Store.orders.filter(
-      (o) => o.status === 'placed' || o.status === 'packed'
+      (o) => o.status === 'placed' || o.status === 'confirmed'
     ).length;
 
     [adminOrdersBadge, sidebarAdminBadge].forEach((badge) => {
@@ -75,24 +76,24 @@
 
     if (order.status === 'placed') {
       buttons.push(
-        `<button class="btn btn-primary btn-sm" data-order-action="packed" data-order-id="${order.id}" type="button">${t('admin_mark_packed')}</button>`
+        `<button class="btn btn-primary btn-sm" data-order-action="confirmed" data-order-id="${esc(order.id)}" type="button">${t('admin_mark_packed')}</button>`
       );
       buttons.push(
-        `<button class="btn btn-outline btn-sm" data-order-action="out_for_delivery" data-order-id="${order.id}" type="button">${t('admin_send_delivery')}</button>`
+        `<button class="btn btn-outline btn-sm" data-order-action="out_for_delivery" data-order-id="${esc(order.id)}" type="button">${t('admin_send_delivery')}</button>`
       );
       buttons.push(
-        `<button class="btn btn-danger-outline btn-sm" data-order-action="cancelled" data-order-id="${order.id}" type="button">${t('cancel_order')}</button>`
+        `<button class="btn btn-danger-outline btn-sm" data-order-action="cancelled" data-order-id="${esc(order.id)}" type="button">${t('cancel_order')}</button>`
       );
-    } else if (order.status === 'packed' || order.status === 'confirmed') {
+    } else if (order.status === 'confirmed') {
       buttons.push(
-        `<button class="btn btn-primary btn-sm" data-order-action="out_for_delivery" data-order-id="${order.id}" type="button">${t('admin_send_delivery')}</button>`
+        `<button class="btn btn-primary btn-sm" data-order-action="out_for_delivery" data-order-id="${esc(order.id)}" type="button">${t('admin_send_delivery')}</button>`
       );
       buttons.push(
-        `<button class="btn btn-danger-outline btn-sm" data-order-action="cancelled" data-order-id="${order.id}" type="button">${t('cancel_order')}</button>`
+        `<button class="btn btn-danger-outline btn-sm" data-order-action="cancelled" data-order-id="${esc(order.id)}" type="button">${t('cancel_order')}</button>`
       );
     } else if (order.status === 'out_for_delivery') {
       buttons.push(
-        `<button class="btn btn-primary btn-sm" data-order-action="delivered" data-order-id="${order.id}" type="button">${t('mark_delivered')}</button>`
+        `<button class="btn btn-primary btn-sm" data-order-action="delivered" data-order-id="${esc(order.id)}" type="button">${t('mark_delivered')}</button>`
       );
     }
 
@@ -107,7 +108,7 @@
     const filters = [
       { key: 'all', label: t('admin_filter_all') },
       { key: 'placed', label: t('status_placed') },
-      { key: 'packed', label: t('status_packed') },
+      { key: 'confirmed', label: t('status_confirmed') },
       { key: 'out_for_delivery', label: t('status_out_for_delivery') },
       { key: 'delivered', label: t('status_delivered') }
     ];
@@ -124,9 +125,9 @@
             (f) => `
           <button
             class="pill ${activeOrderFilter === f.key ? 'active' : ''}"
-            data-order-filter="${f.key}"
+            data-order-filter="${esc(f.key)}"
             type="button"
-          >${f.label}</button>`
+          >${esc(f.label)}</button>`
           )
           .join('')}
       </div>
@@ -138,7 +139,7 @@
         : `<div class="card-stack">${filteredOrders
             .map((order) => {
               const chipClass = STATUS_CHIP_CLASS[order.status] || 'chip-placed';
-              const statusLabel = t(`status_${order.status}`);
+              const statusLabel = t(`status_${esc(order.status)}`);
               const areaName = getAreaName(order.areaId);
               const payLabel =
                 order.paymentMethod === 'cod'
@@ -149,27 +150,27 @@
                 .map(
                   (item) => `
                   <li>
-                    <span>${pick(item, 'name')} (${item.weight}) × ${item.qty}</span>
+                    <span>${esc(pick(item, 'name'))} (${esc(item.weight)}) × ${esc(item.qty)}</span>
                     <strong>₹${item.price * item.qty}</strong>
                   </li>`
                 )
                 .join('');
 
               return `
-                <article class="admin-card" data-admin-order-id="${order.id}">
+                <article class="admin-card" data-admin-order-id="${esc(order.id)}">
                   <div class="admin-card-head">
-                    <span class="admin-order-id">${order.id}</span>
+                    <span class="admin-order-id">${esc(order.id)}</span>
                     <span class="status-chip ${chipClass}">${statusLabel}</span>
                   </div>
                   <div class="admin-meta">
-                    <div><strong>${order.customerName}</strong> • ${order.phone}</div>
-                    <div>📍 ${t('admin_area_label')}: <strong>${areaName}</strong></div>
-                    <div>${order.address}</div>
+                    <div><strong>${esc(order.customerName)}</strong> • ${esc(order.phone)}</div>
+                    <div>📍 ${t('admin_area_label')}: <strong>${esc(areaName)}</strong></div>
+                    <div>${esc(order.address)}</div>
                   </div>
                   <ul class="admin-items-list">${itemsHtml}</ul>
                   <div class="admin-card-footer">
                     <div>
-                      <strong>${t('total')}: ₹${order.total}</strong>
+                      <strong>${t('total')}: ₹${esc(order.total)}</strong>
                       <div style="font-size:0.75rem;color:var(--muted)">${payLabel}</div>
                     </div>
                   </div>
@@ -214,7 +215,7 @@
     const existingCategories = window.Store.products.map((p) => String(p.category || '').trim().toLowerCase()).filter(Boolean);
     const categorySuggestions = Array.from(new Set([...existingCategories, ...defaultCategories]));
     const categoryOptionsHtml = categorySuggestions
-      .map((cat) => `<option value="${cat}"></option>`)
+      .map((cat) => `<option value="${esc(cat)}"></option>`)
       .join('');
 
     const addFormHtml = showAddProductForm
@@ -275,8 +276,8 @@
         const variant = prod.variants[vIdx] || prod.variants[0];
 
         const thumbHtml = prod.image
-          ? `<img src="${prod.image}" alt="${pick(prod, 'name')}" />`
-          : `<span>${prod.emoji || '🌾'}</span>`;
+          ? `<img src="${safeImg(prod.image)}" alt="${esc(pick(prod, 'name'))}" />`
+          : `<span>${esc(prod.emoji || '🌾')}</span>`;
 
         const weightPillsHtml = prod.variants
           .map(
@@ -284,38 +285,38 @@
             <button
               type="button"
               class="variant-btn ${v.weight === variant.weight ? 'active' : ''}"
-              data-admin-weight="${v.weight}"
-              data-prod-id="${prod.id}"
-            >${v.weight}</button>
+              data-admin-weight="${esc(v.weight)}"
+              data-prod-id="${esc(prod.id)}"
+            >${esc(v.weight)}</button>
           `
           )
           .join('');
 
         return `
-          <article class="product-card admin-product-card" data-admin-product-id="${prod.id}">
+          <article class="product-card admin-product-card" data-admin-product-id="${esc(prod.id)}">
             <label class="product-thumb admin-thumb-upload" title="${t('admin_prod_image')}">
               ${thumbHtml}
               <span class="thumb-cam-badge">📷</span>
-              <input type="file" accept="image/*" class="prod-image-input sr-only" data-prod-id="${prod.id}" />
+              <input type="file" accept="image/*" class="prod-image-input sr-only" data-prod-id="${esc(prod.id)}" />
             </label>
             <div class="product-name" style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
-              <span>${pick(prod, 'name')}</span>
-              <button class="btn btn-danger-outline btn-xs delete-prod-btn" data-prod-id="${prod.id}" title="Delete product" type="button">🗑️</button>
+              <span>${esc(pick(prod, 'name'))}</span>
+              <button class="btn btn-danger-outline btn-xs delete-prod-btn" data-prod-id="${esc(prod.id)}" title="Delete product" type="button">🗑️</button>
             </div>
             <label class="stock-toggle">
-              <input type="checkbox" class="prod-stock-toggle" data-prod-id="${prod.id}" ${prod.inStock ? 'checked' : ''} />
+              <input type="checkbox" class="prod-stock-toggle" data-prod-id="${esc(prod.id)}" ${prod.inStock ? 'checked' : ''} />
               <span>${prod.inStock ? t('in_stock') : t('out_of_stock')}</span>
             </label>
             <div class="variant-row">${weightPillsHtml}</div>
-            <div class="admin-prod-edit" data-prod-id="${prod.id}" data-variant-idx="${vIdx}">
+            <div class="admin-prod-edit" data-prod-id="${esc(prod.id)}" data-variant-idx="${vIdx}">
               <div class="admin-prod-inputs">
                 <label>
                   <span>${t('admin_price_label')}</span>
-                  <input type="number" min="1" class="variant-price-input" value="${variant.price}" />
+                  <input type="number" min="1" class="variant-price-input" value="${esc(variant.price)}" />
                 </label>
                 <label>
                   <span>${t('admin_stock_label')}</span>
-                  <input type="number" min="0" class="variant-stock-input" value="${variant.stock}" />
+                  <input type="number" min="0" class="variant-stock-input" value="${esc(variant.stock)}" />
                 </label>
               </div>
               <div class="stock-quick-row">
@@ -336,7 +337,7 @@
           class="input"
           type="search"
           placeholder="${t('admin_search_products')}"
-          value="${adminProductSearch}"
+          value="${esc(adminProductSearch)}"
           style="flex:1;"
         />
         <button id="toggle-add-product-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;" type="button">${t('add_product')}</button>
@@ -516,11 +517,11 @@
         : `<div class="card-stack">${window.Store.areas
             .map(
               (area) => `
-            <div class="admin-area-row" data-area-id="${area.id}">
+            <div class="admin-area-row" data-area-id="${esc(area.id)}">
               <div>
-                <strong>📍 ${pick(area, 'name')}</strong>
+                <strong>📍 ${esc(pick(area, 'name'))}</strong>
               </div>
-              <button class="btn btn-danger-outline btn-sm remove-area-btn" data-area-id="${area.id}" type="button">
+              <button class="btn btn-danger-outline btn-sm remove-area-btn" data-area-id="${esc(area.id)}" type="button">
                 ${t('admin_remove')}
               </button>
             </div>
