@@ -143,7 +143,7 @@ test('Checkout shows the server stock message and trims the cart to what is left
   expect((await db(request)).orders).toHaveLength(0);
 });
 
-test('UPI without payment setup is explained, nothing is ordered and the cart is kept', async ({ page, request }) => {
+test('Checkout uses Pay on Delivery (Cash / UPI QR) only with no online gateway selector', async ({ page, request }) => {
   await seedStore(request);
   const ravi = await signupRetailer(request, { name: 'Ravi Kumar', phone: '9848012345' });
   const app = await openShopAs(page, ravi);
@@ -151,15 +151,18 @@ test('UPI without payment setup is explained, nothing is ordered and the cart is
   await app.clickAddOnProduct(0);
   await app.openCartBtn.click();
   const form = page.locator('#checkout-form');
+  await expect(form.locator('[data-testid="pay-on-delivery-box"]')).toContainText('Pay on Delivery (Cash / UPI QR)');
+  await expect(form.locator('select[name="paymentMethod"]')).toHaveCount(0);
+
   await form.locator('[name="areaId"]').selectOption({ index: 1 });
   await form.locator('[name="address"]').fill('12-3, Main Road');
-  await form.locator('[name="paymentMethod"]').selectOption('gpay');
   await form.locator('button[type="submit"]').click();
 
-  await expect(page.locator('#checkout-error')).toContainText('Online payment (GPay / PhonePe) is not available right now');
-  await expect(form.locator('button[type="submit"]')).toBeEnabled();
-  expect((await db(request)).orders).toHaveLength(0);
-  await expect(app.cartBar).toBeVisible();
+  await expect(app.viewLocator('orders')).toHaveClass(/active/);
+  const orders = (await db(request)).orders;
+  expect(orders).toHaveLength(1);
+  expect(orders[0].payment_method).toBe('cod');
+  expect(orders[0].payment_status).toBe('pending');
 });
 
 test('Customer cancels a placed order from My Orders: database status and stock are restored', async ({ page, request }) => {

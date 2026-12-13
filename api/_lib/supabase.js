@@ -36,7 +36,7 @@ function getAdminSupabase() {
 function sendJson(res, statusCode, payload, cache) {
   if (typeof cache === 'string') {
     res.setHeader('Cache-Control', cache);
-  } else if (cache && cache.cdn) {
+  } else if (cache?.cdn) {
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('CDN-Cache-Control', cache.cdn);
   }
@@ -49,7 +49,7 @@ function sendJson(res, statusCode, payload, cache) {
  * get their own wording; anything else stays generic so internals never leak.
  */
 function describeServerError(err) {
-  const msg = String((err && err.message) || err || '');
+  const msg = String(err?.message || err || '');
   if (/Missing required environment variable/i.test(msg)) {
     return {
       status: 503,

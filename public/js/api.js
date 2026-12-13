@@ -70,24 +70,65 @@
     } catch (_) {}
   }
 
-  async function refreshAccessToken() {
+  const REFRESH_LEEWAY_SECONDS = 60;
+  let refreshInFlight = null;
+
+  function isSessionExpiringSoon(session) {
+    if (!session || !session.expires_at) return false;
+    const nowSec = Math.floor(Date.now() / 1000);
+    return Number(session.expires_at) - REFRESH_LEEWAY_SECONDS <= nowSec;
+  }
+
+  /**
+   * Single-flight JWT refresh: if multiple API calls need a refresh at the same
+   * time (proactively within 60s of expires_at, or on 401), they all share one
+   * in-flight Promise so the single-use refresh_token is never sent twice.
+   */
+  async function refreshAccessToken(failedToken = null) {
+    if (refreshInFlight) return refreshInFlight;
+
     const session = getSession();
     if (!session || !session.refresh_token) return null;
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'refresh', refresh_token: session.refresh_token })
-    });
-    if (!res.ok) {
-      clearAuth();
+
+    // Skip network refresh if another request/tab already rotated the token
+    if (failedToken && session.access_token && session.access_token !== failedToken) {
+      return session.access_token;
+    }
+    if (!failedToken && session.access_token && !isSessionExpiringSoon(session)) {
+      return session.access_token;
+    }
+
+    refreshInFlight = (async () => {
+      let res;
+      try {
+        res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'refresh', refresh_token: session.refresh_token })
+        });
+      } catch (_) {
+        // Offline / network drop — keep local session intact
+        return null;
+      }
+
+      if (!res.ok) {
+        if (res.status === 400 || res.status === 401) {
+          clearAuth();
+        }
+        return null;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (data.session) {
+        setSession(data.session);
+        return data.session.access_token;
+      }
       return null;
-    }
-    const data = await res.json();
-    if (data.session) {
-      setSession(data.session);
-      return data.session.access_token;
-    }
-    return null;
+    })().finally(() => {
+      refreshInFlight = null;
+    });
+
+    return refreshInFlight;
   }
 
   async function request(url, { method = 'GET', body, auth = false, pinType = null } = {}) {
@@ -95,8 +136,15 @@
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     if (auth) {
-      const session = getSession();
-      if (session && session.access_token) {
+      let session = getSession();
+      if (session && session.refresh_token && isSessionExpiringSoon(session)) {
+        const refreshed = await refreshAccessToken().catch(() => null);
+        if (refreshed) {
+          headers.Authorization = `Bearer ${refreshed}`;
+          session = getSession();
+        }
+      }
+      if (!headers.Authorization && session && session.access_token) {
         headers.Authorization = `Bearer ${session.access_token}`;
       }
     }
@@ -124,7 +172,8 @@
 
     // Silently refresh 1-hour JWT once if expired
     if (res.status === 401 && auth && getSession()) {
-      const newToken = await refreshAccessToken().catch(() => null);
+      const usedToken = headers.Authorization ? headers.Authorization.replace(/^Bearer\s+/i, '') : null;
+      const newToken = await refreshAccessToken(usedToken).catch(() => null);
       if (newToken) {
         headers.Authorization = `Bearer ${newToken}`;
         res = await send();

@@ -345,8 +345,6 @@
       window.Store.areas.length === 0
         ? `<p class="auth-error" role="alert">${esc(t('checkout_no_areas'))}</p>`
         : '';
-    const payOption = (value, label) =>
-      `<option value="${value}" ${saved.paymentMethod === value ? 'selected' : ''}>${esc(label)}</option>`;
 
     checkoutBody.innerHTML = `
       <div>${itemsHtml}</div>
@@ -379,11 +377,11 @@
           <option value="evening" ${saved.slot === 'evening' ? 'selected' : ''}>${esc(t('slot_evening'))}</option>
         </select>
 
-        <select class="select" name="paymentMethod" required>
-          ${payOption('cod', t('pay_cod'))}
-          ${payOption('gpay', t('pay_gpay'))}
-          ${payOption('phonepe', t('pay_phonepe'))}
-        </select>
+        <input type="hidden" name="paymentMethod" value="cod" />
+        <div class="card" data-testid="pay-on-delivery-box" style="background:var(--bg);box-shadow:none;padding:10px 12px;font-size:0.86rem;">
+          <strong>💵 ${esc(t('pay_cod'))}</strong>
+          <div style="color:var(--muted);font-size:0.8rem;margin-top:2px;">${esc(t('pay_cod_hint'))}</div>
+        </div>
 
         <p id="checkout-error" class="auth-error hidden" role="alert"></p>
 
@@ -505,7 +503,7 @@
       areaId: String(fd.get('areaId') || ''),
       address: String(fd.get('address') || '').trim(),
       slot: fd.get('slot') === 'evening' ? 'evening' : 'morning',
-      paymentMethod: ['gpay', 'phonepe'].includes(fd.get('paymentMethod')) ? fd.get('paymentMethod') : 'cod'
+      paymentMethod: 'cod'
     };
 
     if (!details.customerName) return showCheckoutError(t('auth_name_required'));
@@ -539,8 +537,8 @@
         customer_name: details.customerName,
         customer_phone: details.phone,
         slot: details.slot,
-        payment_method: details.paymentMethod === 'cod' ? 'cod' : 'upi',
-        payment_channel: details.paymentMethod === 'cod' ? 'cod' : details.paymentMethod
+        payment_method: 'cod',
+        payment_channel: 'cod'
       });
     } catch (err) {
       placingOrder = false;
