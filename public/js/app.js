@@ -580,7 +580,7 @@
   }
   window.addEventListener('hashchange', openDeepLink);
 
-  const openedDeepLink = !signedIn && openDeepLink();
+  const openedDeepLink = openDeepLink();
   if (window.Welcome && !openedDeepLink) {
     if (signedIn || window.Welcome.wasDismissed()) window.Welcome.hide();
     else window.Welcome.show();
