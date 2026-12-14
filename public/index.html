@@ -300,9 +300,14 @@
       <section id="view-owner" class="view">
         <div class="section-head">
           <h2 data-i18n="owner_title">Main Owner Dashboard</h2>
-          <button id="owner-refresh-btn" class="btn btn-outline btn-sm" type="button" data-i18n="owner_refresh">
-            Refresh
-          </button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button class="btn btn-primary btn-sm" data-go-view="admin" type="button">
+              🏪 Store Ops
+            </button>
+            <button id="owner-refresh-btn" class="btn btn-outline btn-sm" type="button" data-i18n="owner_refresh">
+              Refresh
+            </button>
+          </div>
         </div>
 
         <div id="owner-password-banner" class="hidden"></div>
