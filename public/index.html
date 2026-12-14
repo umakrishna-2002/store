@@ -230,6 +230,9 @@
       <section id="view-admin" class="view">
         <div class="section-head">
           <h2 data-i18n="admin_title">Seller / Admin Panel</h2>
+          <button id="admin-owner-btn" class="btn btn-outline btn-sm hidden" data-go-view="owner" type="button">
+            👑 Main Owner
+          </button>
         </div>
 
         <div id="admin-kpi-strip" class="kpi-strip"></div>
@@ -302,7 +305,7 @@
           <h2 data-i18n="owner_title">Main Owner Dashboard</h2>
           <div style="display:flex;gap:6px;align-items:center;">
             <button class="btn btn-primary btn-sm" data-go-view="admin" type="button">
-              🏪 Store Ops
+              🏠 Home
             </button>
             <button id="owner-refresh-btn" class="btn btn-outline btn-sm" type="button" data-i18n="owner_refresh">
               Refresh

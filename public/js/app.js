@@ -99,6 +99,11 @@
     if (sidebarAdminBtn) sidebarAdminBtn.classList.toggle('hidden', currentRole !== 'admin');
     if (sidebarDeliveryBtn) sidebarDeliveryBtn.classList.toggle('hidden', currentRole !== 'delivery');
     if (settingsBtn) settingsBtn.classList.toggle('hidden', currentRole !== 'customer');
+    const adminOwnerBtn = document.getElementById('admin-owner-btn');
+    if (adminOwnerBtn) {
+      const u = getAuthUser();
+      adminOwnerBtn.classList.toggle('hidden', !(currentRole === 'admin' && u && u.role === 'owner'));
+    }
   }
 
   function switchAdminTab(tabName) {

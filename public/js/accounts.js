@@ -68,7 +68,9 @@
     if (opts.application !== undefined) application = opts.application;
     currentRoute = route;
     if (opts.application === undefined) applicationRequested = false;
-    if (window.App) window.App.switchView(ROUTE_VIEWS[route]);
+    if (window.App) {
+      window.App.switchView(route === 'owner' ? 'admin' : ROUTE_VIEWS[route]);
+    }
   }
 
   function goHome() {
