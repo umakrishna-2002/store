@@ -98,7 +98,7 @@
     if (sidebarOps) sidebarOps.classList.toggle('hidden', currentRole !== 'admin' && currentRole !== 'delivery');
     if (sidebarAdminBtn) sidebarAdminBtn.classList.toggle('hidden', currentRole !== 'admin');
     if (sidebarDeliveryBtn) sidebarDeliveryBtn.classList.toggle('hidden', currentRole !== 'delivery');
-    if (settingsBtn) settingsBtn.classList.toggle('hidden', currentRole === 'delivery');
+    if (settingsBtn) settingsBtn.classList.toggle('hidden', currentRole !== 'customer');
   }
 
   function switchAdminTab(tabName) {
