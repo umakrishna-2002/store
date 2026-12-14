@@ -58,11 +58,12 @@ async function isRateLimited(admin, { kind, key, limit, windowMs }) {
   const since = new Date(Date.now() - windowMs).toISOString();
   const { count, error } = await admin
     .from('auth_events')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
     .eq('kind', kind)
     .eq('key', key)
-    .gte('created_at', since);
-  if (error) throw new Error(`rate limit check failed: ${error.message}`);
+    .gte('created_at', since)
+    .limit(0);
+  if (error) throw new Error(`rate limit check failed: ${error.message || error.code || JSON.stringify(error)}`);
   return (count || 0) >= limit;
 }
 

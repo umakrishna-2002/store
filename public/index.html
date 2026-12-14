@@ -115,30 +115,34 @@
       </div>
 
       <nav class="sidebar-nav" aria-label="Sidebar navigation">
-        <div class="nav-section-label" data-i18n="nav_customer">Customer</div>
-        <button class="nav-item active" data-view="shop" type="button">
-          <span class="nav-icon">🌾</span>
-          <span data-i18n="nav_shop">Shop</span>
-        </button>
-        <button id="sidebar-auth-btn" class="nav-item" type="button">
-          <span class="nav-icon">🔐</span>
-          <span data-i18n="auth_login_signup">Log In / Sign Up</span>
-        </button>
-        <button id="sidebar-account-btn" class="nav-item hidden" type="button">
-          <span class="nav-icon">🏡</span>
-          <span data-i18n="nav_my_account">My Account</span>
-        </button>
+        <div id="sidebar-customer-section">
+          <div class="nav-section-label" data-i18n="nav_customer">Customer</div>
+          <button class="nav-item active" data-view="shop" type="button">
+            <span class="nav-icon">🌾</span>
+            <span data-i18n="nav_shop">Shop</span>
+          </button>
+          <button id="sidebar-auth-btn" class="nav-item" type="button">
+            <span class="nav-icon">🔐</span>
+            <span data-i18n="auth_login_signup">Log In / Sign Up</span>
+          </button>
+          <button id="sidebar-account-btn" class="nav-item hidden" type="button">
+            <span class="nav-icon">🏡</span>
+            <span data-i18n="nav_my_account">My Account</span>
+          </button>
+        </div>
 
-        <div class="nav-section-label" data-i18n="nav_store_ops">Store Operations</div>
-        <button class="nav-item" data-view="admin" type="button">
-          <span class="nav-icon">🏪</span>
-          <span data-i18n="nav_admin">Seller / Admin</span>
-          <span id="sidebar-admin-badge" class="badge-pill hidden">0</span>
-        </button>
-        <button class="nav-item" data-view="delivery" type="button">
-          <span class="nav-icon">🛵</span>
-          <span data-i18n="nav_delivery">Delivery View</span>
-        </button>
+        <div id="sidebar-ops-section" class="hidden">
+          <div class="nav-section-label" data-i18n="nav_store_ops">Store Operations</div>
+          <button id="sidebar-admin-btn" class="nav-item" data-view="admin" type="button">
+            <span class="nav-icon">🏪</span>
+            <span data-i18n="nav_admin">Seller / Admin</span>
+            <span id="sidebar-admin-badge" class="badge-pill hidden">0</span>
+          </button>
+          <button id="sidebar-delivery-btn" class="nav-item" data-view="delivery" type="button">
+            <span class="nav-icon">🛵</span>
+            <span data-i18n="nav_delivery">Delivery View</span>
+          </button>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
@@ -263,8 +267,8 @@
       <!-- VIEW 5: Customer Profile -->
       <section id="view-profile" class="view">
         <div class="section-head">
+          <button id="close-profile-btn" class="btn btn-outline btn-sm" aria-label="Go back" type="button">← Back</button>
           <h2 data-i18n="settings_title">My Profile</h2>
-          <button id="close-profile-btn" class="icon-btn" aria-label="Close profile" title="Close" type="button">✕</button>
         </div>
         <div id="profile-content" class="card-stack">
           <!-- Rendered by js/shop.js -->

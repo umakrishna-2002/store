@@ -88,6 +88,17 @@
     if (bnavHome) bnavHome.classList.toggle('active', viewName === 'shop');
     if (bnavOrderAgain) bnavOrderAgain.classList.toggle('active', viewName === 'orders');
     if (bnavCategories) bnavCategories.classList.remove('active');
+
+    // Isolate roles: customers never see Admin/Delivery; Delivery agents never see Admin/Customer/Owner
+    const sidebarCustomer = document.getElementById('sidebar-customer-section');
+    const sidebarOps = document.getElementById('sidebar-ops-section');
+    const sidebarAdminBtn = document.getElementById('sidebar-admin-btn');
+    const sidebarDeliveryBtn = document.getElementById('sidebar-delivery-btn');
+    if (sidebarCustomer) sidebarCustomer.classList.toggle('hidden', currentRole === 'admin' || currentRole === 'delivery');
+    if (sidebarOps) sidebarOps.classList.toggle('hidden', currentRole !== 'admin' && currentRole !== 'delivery');
+    if (sidebarAdminBtn) sidebarAdminBtn.classList.toggle('hidden', currentRole !== 'admin');
+    if (sidebarDeliveryBtn) sidebarDeliveryBtn.classList.toggle('hidden', currentRole !== 'delivery');
+    if (settingsBtn) settingsBtn.classList.toggle('hidden', currentRole === 'delivery');
   }
 
   function switchAdminTab(tabName) {
@@ -292,11 +303,6 @@
 
   if (settingsBtn) {
     settingsBtn.addEventListener('click', () => {
-      const authUser = getAuthUser();
-      if (authUser && window.AccountView && !window.AccountView.isRetailRole(authUser)) {
-        window.AccountView.goHome();
-        return;
-      }
       if (activeView === 'profile') {
         switchView(lastNonProfileView || 'shop');
       } else {
@@ -558,11 +564,11 @@
   // (once per browser tab, unless they choose to explore the store).
   const signedIn = Boolean(window.AccountView && window.AccountView.init());
 
-  // Direct links to the guest/staff screens: /#shop, /#admin, /#delivery (signed-out visitors only;
-  // signed-in users always stay on the home the server chose for them).
+  // Direct staff/guest URLs: /#admin (Seller/Admin), /#delivery (Delivery Partner), /#shop
   const DEEP_LINK_VIEWS = ['shop', 'admin', 'delivery'];
   function deepLinkView() {
     const view = String(window.location.hash || '').replace(/^#/, '');
+    if (view === 'admin' || view === 'delivery') return view;
     return !getAuthUser() && DEEP_LINK_VIEWS.includes(view) ? view : null;
   }
   function openDeepLink() {
