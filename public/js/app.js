@@ -560,10 +560,6 @@
     showToast
   };
 
-  // Startup routing: signed-in users go to their home; guests see the welcome world
-  // (once per browser tab, unless they choose to explore the store).
-  const signedIn = Boolean(window.AccountView && window.AccountView.init());
-
   // Direct staff/guest URLs: /#admin (Seller/Admin), /#delivery (Delivery Partner), /#shop
   const DEEP_LINK_VIEWS = ['shop', 'admin', 'delivery'];
   function deepLinkView() {
@@ -580,6 +576,11 @@
   }
   window.addEventListener('hashchange', openDeepLink);
 
+  // If opening /#admin or /#delivery directly, skip AccountView.init() so an async
+  // /api/account/me response never overrides the staff screen.
+  const initialStaffLink = deepLinkView();
+  const isStaffLink = initialStaffLink === 'admin' || initialStaffLink === 'delivery';
+  const signedIn = !isStaffLink && Boolean(window.AccountView && window.AccountView.init());
   const openedDeepLink = openDeepLink();
   if (window.Welcome && !openedDeepLink) {
     if (signedIn || window.Welcome.wasDismissed()) window.Welcome.hide();
