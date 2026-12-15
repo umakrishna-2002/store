@@ -4,10 +4,10 @@ const { requirePin } = require('../_lib/pin');
 const { mapOrderRpcError } = require('../_lib/orders');
 
 // Target status -> statuses it may be reached from (admin side).
-// 'delivered' is set only by the delivery partner endpoint.
 const ORDER_TRANSITIONS = {
   confirmed: ['placed'],
   out_for_delivery: ['placed', 'confirmed'],
+  delivered: ['placed', 'confirmed', 'out_for_delivery'],
   cancelled: ['placed', 'confirmed', 'out_for_delivery']
 };
 
@@ -70,9 +70,10 @@ module.exports = async function handler(req, res) {
         query = query.eq('status', statusFilter);
       }
 
-      const [{ data: ordersData, error: ordErr }, { data: variantsData }] = await Promise.all([
+      const [{ data: ordersData, error: ordErr }, { data: variantsData }, { count: usersCount }] = await Promise.all([
         query,
-        admin.from('product_variants').select('stock_count')
+        admin.from('product_variants').select('stock_count'),
+        admin.from('users').select('id', { count: 'exact' }).in('role', ['customer', 'retailer']).limit(0)
       ]);
 
       if (ordErr) {
@@ -100,7 +101,8 @@ module.exports = async function handler(req, res) {
         kpis: {
           pending_orders: pendingCount,
           total_revenue: Number(totalRevenue.toFixed(2)),
-          low_stock_variants: lowStockCount
+          low_stock_variants: lowStockCount,
+          total_users: usersCount || 0
         }
       });
     }
@@ -153,6 +155,9 @@ module.exports = async function handler(req, res) {
         }
 
         updates.status = body.status;
+        if (body.status === 'delivered' && existing.payment_method === 'cod') {
+          updates.payment_status = 'paid';
+        }
       } else if (['delivered', 'cancelled'].includes(existing.status)) {
         return sendJson(res, 409, { error: `Order is already ${existing.status}.` });
       }

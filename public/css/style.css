@@ -1627,7 +1627,7 @@ html.welcome-open body {
 }
 
 .welcome-btn-secondary {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(15, 42, 26, 0.72);
   color: #fff;
   border: 1.5px solid rgba(255, 255, 255, 0.8);
   backdrop-filter: blur(6px);
@@ -1888,7 +1888,7 @@ button:disabled,
 .detail-list dd {
   text-align: right;
   font-weight: 600;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .account-details-head,
@@ -2172,13 +2172,10 @@ button:disabled,
     min-height: 40px;
   }
 
+  /* Never squeeze the +/- buttons: on very narrow cards the stepper moves under the price instead. */
   .qty-stepper button {
     width: 38px;
     height: 38px;
-  }
-
-  /* Never squeeze the +/- buttons: on very narrow cards the stepper moves under the price instead. */
-  .qty-stepper button {
     flex-shrink: 0;
   }
 
@@ -2259,4 +2256,27 @@ button:disabled,
 /* The cart bar is shown on customer screens only. */
 body[data-role]:not([data-role="customer"]) #cart-bar {
   display: none !important;
+}
+
+
+/* ============================================================
+   UI Polish Pass (Low-stock pill & Pay-on-Delivery card)
+   ============================================================ */
+
+.low-stock-note {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--warning);
+  background: #fff4e0;
+  border: 1px solid #f5d8a1;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-top: 4px;
+}
+
+[data-testid="pay-on-delivery-box"] {
+  background: var(--primary-soft) !important;
+  border: 1px solid rgba(30, 70, 49, 0.22);
+  border-radius: 12px;
 }

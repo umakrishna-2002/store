@@ -22,10 +22,7 @@ const DEMO_OWNER_PASSWORD = 'Owner2026';
 
 /** Demo accounts, keyed by the URL slug used in /demo/<slug>. */
 const ACCOUNTS = {
-  retailer: { label: 'Retailer (buyer) — Retailer home', name: 'Ravi Kumar', phone: '9000000001', role: 'retailer' },
-  seller: { label: 'Approved Shop Owner — Shop Owner home', name: 'Lakshmi Stores', phone: '9000000002', role: 'shop_owner', decision: 'approved' },
-  pending: { label: 'Shop Owner awaiting approval — Pending page', name: 'Sai Traders', phone: '9000000003', role: 'shop_owner' },
-  rejected: { label: 'Rejected Shop Owner — Rejected page', name: 'Village Mart', phone: '9000000004', role: 'shop_owner', decision: 'rejected' }
+  retailer: { label: 'Customer (buyer) — Shop', name: 'Ravi Kumar', phone: '9000000001', role: 'retailer' }
 };
 
 function isDemoNeeded() {
@@ -248,7 +245,6 @@ ${link('/demo/owner', 'Main Owner — dashboard (applications, users, reset requ
 </ul>
 <h2>Staff pages</h2><ul>
 ${link('/demo/admin', 'Admin panel', `PIN ${process.env.ADMIN_PIN}`)}
-${link('/demo/delivery', 'Delivery panel', `PIN ${process.env.DELIVERY_PIN}`)}
 </ul>
 <p><small>You can also sign up new accounts normally on the welcome screen — they work until the server restarts.</small></p>`
   );

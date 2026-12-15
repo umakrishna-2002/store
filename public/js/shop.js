@@ -184,6 +184,10 @@
         const isFav = window.Store.isFavorite(p.id);
         const tagLabel = pick(p, 'tag');
         const tagHtml = tagLabel ? `<span class="prod-tag">${esc(tagLabel)}</span>` : '';
+        const lowStockHtml =
+          !outOfStock && typeof variant.stock === 'number' && variant.stock > 0 && variant.stock <= 5
+            ? `<span class="low-stock-note">${esc(t('low_stock_only').replace('{n}', String(variant.stock)))}</span>`
+            : '';
 
         return `
           <article class="card product-card" data-product-id="${esc(p.id)}">
@@ -203,6 +207,7 @@
               <div class="product-name" data-action="open-detail" data-id="${esc(p.id)}">${esc(pick(p, 'name'))}</div>
               <div class="product-meta">${esc(formatCategoryLabel(p.category))}</div>
               <div class="variant-row">${variantsHtml}</div>
+              ${lowStockHtml}
               <div class="product-footer">
                 <span class="price-tag">₹${esc(variant.price)}</span>
                 ${actionHtml}

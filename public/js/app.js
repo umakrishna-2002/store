@@ -588,7 +588,7 @@
   const signedIn = !isStaffLink && Boolean(window.AccountView && window.AccountView.init());
   const openedDeepLink = openDeepLink();
   if (window.Welcome && !openedDeepLink) {
-    if (signedIn || window.Welcome.wasDismissed()) window.Welcome.hide();
-    else window.Welcome.show();
+    // Land visitors directly on the Shopping page so they see products & prices immediately.
+    window.Welcome.hide();
   }
 })();

@@ -138,10 +138,6 @@
             <span data-i18n="nav_admin">Seller / Admin</span>
             <span id="sidebar-admin-badge" class="badge-pill hidden">0</span>
           </button>
-          <button id="sidebar-delivery-btn" class="nav-item" data-view="delivery" type="button">
-            <span class="nav-icon">🛵</span>
-            <span data-i18n="nav_delivery">Delivery View</span>
-          </button>
         </div>
       </nav>
 
@@ -164,8 +160,8 @@
         </div>
 
         <div class="hero-card">
-          <div class="hero-badge">🌿 100% Unpolished • Farm Direct</div>
-          <h1 class="hero-title">Pure <em>Organic</em> Harvest, Delivered Fresh</h1>
+          <div class="hero-badge" data-i18n="hero_badge">🌿 100% Unpolished • Farm Direct</div>
+          <h1 class="hero-title" data-i18n="hero_title">Pure Organic Harvest, Delivered Fresh</h1>
           <div class="hero-mosaic">
             <button class="mosaic-tile" data-quick-cat="millets" type="button">
               <span>🌾</span>
@@ -270,7 +266,7 @@
       <!-- VIEW 5: Customer Profile -->
       <section id="view-profile" class="view">
         <div class="section-head">
-          <button id="close-profile-btn" class="btn btn-outline btn-sm" aria-label="Go back" type="button">← Back</button>
+          <button id="close-profile-btn" class="btn btn-outline btn-sm" type="button">← Back</button>
           <h2 data-i18n="settings_title">My Profile</h2>
         </div>
         <div id="profile-content" class="card-stack">
@@ -317,11 +313,7 @@
         <div id="owner-kpi-strip" class="kpi-strip"></div>
 
         <div class="tab-bar owner-tab-bar">
-          <button class="tab-btn active" data-owner-tab="applications" type="button">
-            <span data-i18n="owner_tab_applications">Applications</span>
-            <span id="owner-applications-badge" class="badge-pill hidden">0</span>
-          </button>
-          <button class="tab-btn" data-owner-tab="users" type="button" data-i18n="owner_tab_users">Users</button>
+          <button class="tab-btn active" data-owner-tab="users" type="button" data-i18n="owner_tab_users">Users</button>
           <button class="tab-btn" data-owner-tab="resets" type="button">
             <span data-i18n="owner_tab_resets">Reset Requests</span>
             <span id="owner-resets-badge" class="badge-pill hidden">0</span>
@@ -329,8 +321,7 @@
           <button class="tab-btn" data-owner-tab="account" type="button" data-i18n="owner_tab_account">Account</button>
         </div>
 
-        <div id="owner-applications-panel" class="owner-panel admin-panel active"></div>
-        <div id="owner-users-panel" class="owner-panel admin-panel"></div>
+        <div id="owner-users-panel" class="owner-panel admin-panel active"></div>
         <div id="owner-resets-panel" class="owner-panel admin-panel"></div>
         <div id="owner-account-panel" class="owner-panel admin-panel"></div>
       </section>
@@ -445,7 +436,7 @@
             <input id="forgot-phone" class="input" name="phone" type="tel" inputmode="tel" maxlength="16" required
               autocomplete="tel" placeholder="10-digit mobile number" data-i18n-placeholder="auth_phone_placeholder" />
           </div>
-          <p id="forgot-success" class="auth-success hidden" role="status"></p>
+          <output id="forgot-success" class="auth-success hidden"></output>
           <button class="btn btn-primary auth-submit-btn" type="submit" data-i18n="auth_forgot_btn">Request Reset</button>
           <p class="auth-switch-hint">
             <span data-i18n="auth_have_code">Already have a reset code?</span>
@@ -516,16 +507,7 @@
             <label for="signup-confirm" data-i18n="auth_confirm_password_label">Confirm password</label>
             <input id="signup-confirm" class="input" name="confirm_password" type="password" required autocomplete="new-password" />
           </div>
-          <div class="auth-field">
-            <label for="signup-role" data-i18n="auth_role_label">I am a</label>
-            <select id="signup-role" class="input" name="role" required>
-              <option value="retailer" data-i18n="role_retailer" selected>Retailer (buyer)</option>
-              <option value="shop_owner" data-i18n="role_shop_owner">Shop Owner (seller)</option>
-            </select>
-            <small id="signup-role-hint" class="field-hint hidden" data-i18n="auth_shop_owner_hint">
-              Shop Owner accounts are reviewed by the store owner before seller access is enabled.
-            </small>
-          </div>
+          <input type="hidden" name="role" value="retailer" />
           <button class="btn btn-primary auth-submit-btn" type="submit" data-i18n="auth_signup_btn">
             Create Account
           </button>

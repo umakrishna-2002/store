@@ -23,7 +23,7 @@
   let applicationRequested = false; // fetched once each time the status screen is opened
 
   const owner = {
-    tab: 'applications',
+    tab: 'users',
     appFilter: 'pending',
     userFilter: '',
     resetFilter: 'active',
@@ -69,7 +69,8 @@
     currentRoute = route;
     if (opts.application === undefined) applicationRequested = false;
     if (window.App) {
-      window.App.switchView(route === 'owner' ? 'admin' : ROUTE_VIEWS[route]);
+      const targetView = route === 'owner' ? 'admin' : route === 'retailer' ? 'shop' : ROUTE_VIEWS[route];
+      window.App.switchView(targetView);
     }
   }
 
@@ -351,21 +352,13 @@
     if (strip) {
       const val = (n) => (s ? esc(n) : '…');
       strip.innerHTML = `
-        <div class="kpi-tile ${s && s.pendingApplications > 0 ? 'kpi-warn' : ''}">
-          <div class="kpi-value" id="owner-kpi-pending">${val(s && s.pendingApplications)}</div>
-          <div class="kpi-label">${esc(t('owner_kpi_pending'))}</div>
-        </div>
-        <div class="kpi-tile ${s && s.activeResetRequests > 0 ? 'kpi-warn' : ''}">
-          <div class="kpi-value" id="owner-kpi-resets">${val(s && s.activeResetRequests)}</div>
-          <div class="kpi-label">${esc(t('owner_kpi_resets'))}</div>
-        </div>
         <div class="kpi-tile">
           <div class="kpi-value">${val(s && s.retailers)}</div>
           <div class="kpi-label">${esc(t('owner_kpi_retailers'))}</div>
         </div>
-        <div class="kpi-tile">
-          <div class="kpi-value">${val(s && s.shopOwners)}</div>
-          <div class="kpi-label">${esc(t('owner_kpi_shop_owners'))}</div>
+        <div class="kpi-tile ${s && s.activeResetRequests > 0 ? 'kpi-warn' : ''}">
+          <div class="kpi-value" id="owner-kpi-resets">${val(s && s.activeResetRequests)}</div>
+          <div class="kpi-label">${esc(t('owner_kpi_resets'))}</div>
         </div>
       `;
     }

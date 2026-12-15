@@ -169,8 +169,13 @@
     const pendingCount = kpis ? kpis.pending_orders : 0;
     const revenue = kpis ? kpis.total_revenue : 0;
     const lowStockCount = kpis ? kpis.low_stock_variants : 0;
+    const totalUsers = kpis && typeof kpis.total_users === 'number' ? kpis.total_users : 0;
 
     kpiStrip.innerHTML = `
+      <div class="kpi-tile">
+        <span class="kpi-value">${esc(totalUsers)}</span>
+        <span class="kpi-label">${esc(t('kpi_users'))}</span>
+      </div>
       <div class="kpi-tile">
         <span class="kpi-value">${esc(pendingCount)}</span>
         <span class="kpi-label">${esc(t('kpi_pending'))}</span>
@@ -217,7 +222,7 @@
       if (!upiUnpaid) buttons.push(btn('out_for_delivery', t('admin_send_delivery'), 'btn-primary'));
       buttons.push(btn('cancelled', t('cancel_order'), 'btn-danger-outline'));
     } else if (order.status === 'out_for_delivery') {
-      buttons.push(`<span class="status-chip chip-delivery">${esc(t('admin_with_delivery'))}</span>`);
+      buttons.push(btn('delivered', t('mark_delivered'), 'btn-primary'));
       buttons.push(btn('cancelled', t('cancel_order'), 'btn-danger-outline'));
     }
     return buttons.join('');
