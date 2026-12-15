@@ -1,22 +1,19 @@
-let webpush = null;
-try {
-  webpush = require('web-push');
-} catch (err) {
-  console.error('web-push unavailable:', err?.message || err);
+let webpushPromise = null;
+
+async function getWebPush() {
+  if (!webpushPromise) {
+    webpushPromise = import('web-push')
+      .then((mod) => mod.default || mod)
+      .catch((err) => {
+        console.error('web-push import failed:', err?.message || err);
+        return null;
+      });
+  }
+  return webpushPromise;
 }
 
 function isPushConfigured() {
-  return Boolean(webpush && process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
-}
-
-function configureVapid() {
-  if (!isPushConfigured()) return false;
-  webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || 'mailto:owner@srisailakshmiorganics.in',
-    process.env.VAPID_PUBLIC_KEY.trim(),
-    process.env.VAPID_PRIVATE_KEY.trim()
-  );
-  return true;
+  return Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 }
 
 /**
@@ -24,8 +21,17 @@ function configureVapid() {
  * Never throws or blocks order placement if push is unconfigured or a device is offline.
  */
 async function sendNewOrderNotification(admin, order) {
-  if (!configureVapid()) return;
+  if (!isPushConfigured()) return;
   try {
+    const webpush = await getWebPush();
+    if (!webpush) return;
+
+    webpush.setVapidDetails(
+      process.env.VAPID_SUBJECT || 'mailto:owner@srisailakshmiorganics.in',
+      process.env.VAPID_PUBLIC_KEY.trim(),
+      process.env.VAPID_PRIVATE_KEY.trim()
+    );
+
     const { data: subs, error } = await admin
       .from('push_subscriptions')
       .select('id, endpoint, p256dh, auth');
