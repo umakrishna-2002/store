@@ -198,7 +198,14 @@
     if (!window.Store) return false;
     const bust = fresh ? `?fresh=${Date.now()}` : '';
     try {
-      const [prodData, areaData] = await Promise.all([request(`/api/products${bust}`), request(`/api/areas${bust}`)]);
+      const prodOpts = {
+        auth: Boolean(getSession()),
+        pinType: getAdminPin() ? 'admin' : null
+      };
+      const [prodData, areaData] = await Promise.all([
+        request(`/api/products${bust}`, prodOpts),
+        request(`/api/areas${bust}`)
+      ]);
       window.Store.setCatalog(prodData.products, areaData.areas);
       return true;
     } catch (err) {
@@ -250,6 +257,11 @@
       return false;
     }
   }
+
+  window.addEventListener('authchange', () => {
+    loadCatalog({ fresh: true });
+    loadFavorites();
+  });
 
   document.addEventListener('DOMContentLoaded', () => {
     loadCatalog();

@@ -35,7 +35,7 @@
       variants: (p.variants || []).map((v) => ({
         id: Number(v.id),
         weight: v.weight,
-        price: Number(v.price),
+        price: v.price === null || v.price === undefined ? null : Number(v.price),
         // null in the database means "stock not tracked"
         stock: v.stock_count === null || v.stock_count === undefined ? null : Number(v.stock_count)
       }))

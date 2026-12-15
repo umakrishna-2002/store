@@ -1,4 +1,22 @@
+const crypto = require('crypto');
 const { getPublicSupabase, sendJson, describeServerError } = require('./_lib/supabase');
+
+async function canSeePrices(req, supabase) {
+  // 1. Valid Admin PIN
+  const adminPin = String(process.env.ADMIN_PIN || '').trim();
+  const providedPin = String(req.headers['x-admin-pin'] || '').trim();
+  if (adminPin && providedPin) {
+    const a = Buffer.from(providedPin, 'utf8');
+    const b = Buffer.from(adminPin, 'utf8');
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+  // 2. Valid Supabase Auth JWT
+  const authHeader = req.headers.authorization || req.headers.Authorization || '';
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+  if (!match) return false;
+  const { data, error } = await supabase.auth.getUser(match[1].trim());
+  return Boolean(!error && data && data.user);
+}
 
 /**
  * GET /api/products
@@ -60,18 +78,25 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 500, { error: 'Failed to load products' });
     }
 
-    // Sort variants consistently by price ascending
+    const showPrices = await canSeePrices(req, supabase);
+
+    // Sort variants consistently by price ascending; strip prices for guests
     const products = (data || []).map((p) => ({
       ...p,
-      variants: (p.product_variants || []).sort((a, b) => Number(a.price) - Number(b.price))
+      variants: (p.product_variants || [])
+        .sort((a, b) => Number(a.price) - Number(b.price))
+        .map((v) => ({
+          ...v,
+          price: showPrices ? v.price : null
+        }))
     }));
     products.forEach((p) => delete p.product_variants);
 
     return sendJson(
       res,
       200,
-      { products },
-      { cdn: 'max-age=30, stale-while-revalidate=60' }
+      { products, prices_visible: showPrices },
+      showPrices ? 'private, no-store' : { cdn: 'max-age=30, stale-while-revalidate=60' }
     );
   } catch (err) {
     console.error('/api/products failed:', err && err.message);

@@ -160,8 +160,16 @@
           )
           .join('');
 
+        const priceHidden = variant.price === null || variant.price === undefined;
         let actionHtml = '';
-        if (outOfStock && qty === 0) {
+        if (priceHidden) {
+          actionHtml = `
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              data-action="login-for-price"
+            >${esc(t('login_for_price'))}</button>`;
+        } else if (outOfStock && qty === 0) {
           actionHtml = `<span class="status-chip chip-cancelled">${esc(t('out_of_stock'))}</span>`;
         } else if (qty === 0) {
           actionHtml = `
@@ -209,7 +217,7 @@
               <div class="variant-row">${variantsHtml}</div>
               ${lowStockHtml}
               <div class="product-footer">
-                <span class="price-tag">₹${esc(variant.price)}</span>
+                ${priceHidden ? '' : `<span class="price-tag">₹${esc(variant.price)}</span>`}
                 ${actionHtml}
               </div>
             </div>
@@ -750,6 +758,10 @@
     const id = Number(btn.dataset.id);
     const weight = btn.dataset.weight;
 
+    if (action === 'login-for-price') {
+      if (window.App && window.App.openAuthModal) window.App.openAuthModal('login');
+      return;
+    }
     if (action === 'retry-catalog') {
       window.Api.loadCatalog({ fresh: true });
       return;
