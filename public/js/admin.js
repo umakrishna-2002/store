@@ -44,8 +44,13 @@
     if (window.App && window.App.showToast) window.App.showToast(message);
   }
 
+  function isOwnerLoggedIn() {
+    const u = window.App && window.App.getAuthUser ? window.App.getAuthUser() : null;
+    return Boolean(u && u.role === 'owner' && window.Api && window.Api.getSession && window.Api.getSession());
+  }
+
   function isUnlocked() {
-    return Boolean(window.Api.getAdminPin());
+    return Boolean(window.Api.getAdminPin() || isOwnerLoggedIn());
   }
 
   /* ---------- PIN gate & toolbar ---------- */

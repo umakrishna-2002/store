@@ -182,6 +182,11 @@ module.exports = async function handler(req, res) {
         });
       }
 
+      if (resource === 'revenue' && parts.length === 2) {
+        if (req.method !== 'GET') return methodNotAllowed(res, 'GET');
+        return await getOwnerRevenue(req, res, admin);
+      }
+
       if (resource === 'applications') {
         if (parts.length === 2) {
           if (req.method !== 'GET') return methodNotAllowed(res, 'GET');
@@ -439,4 +444,107 @@ async function dismissResetRequest(req, res, admin, auth, rawId) {
     user_id: data[0].user_id
   });
   return sendJson(res, 200, { request: data[0] });
+}
+
+async function getOwnerRevenue(req, res, admin) {
+  const monthFilter = queryParam(req, 'month') || 'all';
+  const { data: ordersData, error } = await admin
+    .from('orders')
+    .select('id, status, payment_status, subtotal, delivery_fee, total, created_at, order_items(product_id, product_name_en, product_name_te, category, weight, unit_price, qty)')
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(error.message);
+
+  const allOrders = ordersData || [];
+  const monthSet = new Set();
+  allOrders.forEach((o) => {
+    if (o.created_at) monthSet.add(String(o.created_at).slice(0, 7));
+  });
+  const months = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+
+  const filtered =
+    monthFilter === 'all'
+      ? allOrders
+      : allOrders.filter((o) => String(o.created_at || '').startsWith(monthFilter));
+
+  let totalOrders = 0;
+  let cancelledOrders = 0;
+  let totalPacksSold = 0;
+  let totalRevenue = 0;
+  let collectedRevenue = 0;
+  let pendingRevenue = 0;
+
+  const catMap = new Map();
+  const prodMap = new Map();
+
+  for (const o of filtered) {
+    if (o.status === 'cancelled') {
+      cancelledOrders += 1;
+      continue;
+    }
+    totalOrders += 1;
+    const orderTotal = Number(o.total || 0);
+    totalRevenue += orderTotal;
+    if (o.payment_status === 'paid') collectedRevenue += orderTotal;
+    else pendingRevenue += orderTotal;
+
+    const seenCatsInOrder = new Set();
+    for (const it of o.order_items || []) {
+      const qty = Number(it.qty || 0);
+      const rev = Number(it.unit_price || 0) * qty;
+      totalPacksSold += qty;
+
+      const catKey = String(it.category || 'other').toLowerCase();
+      if (!catMap.has(catKey)) {
+        catMap.set(catKey, { category: catKey, orders_count: 0, packs_sold: 0, revenue: 0 });
+      }
+      const c = catMap.get(catKey);
+      if (!seenCatsInOrder.has(catKey)) {
+        c.orders_count += 1;
+        seenCatsInOrder.add(catKey);
+      }
+      c.packs_sold += qty;
+      c.revenue += rev;
+
+      const pKey = `${it.product_id || it.product_name_en}::${it.weight}`;
+      if (!prodMap.has(pKey)) {
+        prodMap.set(pKey, {
+          product_id: it.product_id,
+          product_name_en: it.product_name_en,
+          product_name_te: it.product_name_te || '',
+          category: catKey,
+          weight: it.weight,
+          packs_sold: 0,
+          revenue: 0
+        });
+      }
+      const p = prodMap.get(pKey);
+      p.packs_sold += qty;
+      p.revenue += rev;
+    }
+  }
+
+  const byCategory = Array.from(catMap.values())
+    .map((c) => ({ ...c, revenue: Number(c.revenue.toFixed(2)) }))
+    .sort((a, b) => b.revenue - a.revenue);
+
+  const byProduct = Array.from(prodMap.values())
+    .map((p) => ({ ...p, revenue: Number(p.revenue.toFixed(2)) }))
+    .sort((a, b) => b.revenue - a.revenue);
+
+  return sendJson(res, 200, {
+    month: monthFilter,
+    months,
+    summary: {
+      total_orders: totalOrders,
+      cancelled_orders: cancelledOrders,
+      total_packs_sold: totalPacksSold,
+      total_revenue: Number(totalRevenue.toFixed(2)),
+      collected_revenue: Number(collectedRevenue.toFixed(2)),
+      pending_revenue: Number(pendingRevenue.toFixed(2))
+    },
+    bestseller: byProduct[0] || null,
+    by_category: byCategory,
+    by_product: byProduct
+  });
 }

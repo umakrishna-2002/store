@@ -157,9 +157,12 @@ async function seedStore() {
 
   // 1. Just placed (the seller can pack / dispatch / cancel it)
   await placeOrder([{ variant_id: pack(0, '1kg'), qty: 2 }, { variant_id: pack(2, '1kg'), qty: 1 }], 'morning');
-  // 2. Out for delivery (the delivery partner can mark it delivered)
+  // 2. Out for delivery (Admin can mark it delivered)
   const second = await placeOrder([{ variant_id: pack(4, '5kg'), qty: 1 }, { variant_id: pack(3, '1kg'), qty: 1 }], 'evening');
   expectOk(await admin('PATCH', ['orders', String(second.id)], { status: 'out_for_delivery' }), 'dispatch');
+  // 3. Delivered & Paid (so Revenue Dashboard shows Collected vs Pending immediately)
+  const third = await placeOrder([{ variant_id: pack(0, '1kg'), qty: 3 }, { variant_id: pack(1, '500g'), qty: 2 }], 'morning');
+  expectOk(await admin('PATCH', ['orders', String(third.id)], { status: 'delivered' }), 'deliver');
 }
 
 const esc = (s) =>

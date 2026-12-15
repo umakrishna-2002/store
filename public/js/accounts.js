@@ -31,7 +31,9 @@
     applications: [],
     users: [],
     requests: [],
-    loaded: { applications: false, users: false, resets: false },
+    revenue: null,
+    revenueMonth: 'all',
+    loaded: { applications: false, users: false, resets: false, revenue: false },
     rejectingId: null,
     issuedCodes: {}, // requestId → { code, expires_at } — shown once, kept only in memory
     busy: false,
@@ -342,6 +344,7 @@
 
     if (owner.tab === 'applications') renderApplicationsPanel();
     if (owner.tab === 'users') renderUsersPanel();
+    if (owner.tab === 'revenue') renderRevenuePanel();
     if (owner.tab === 'resets') renderResetsPanel();
     if (owner.tab === 'account') renderOwnerAccountPanel();
   }
@@ -559,6 +562,128 @@
               </div>`
             : ''
         }
+      </div>
+    `;
+  }
+
+  function renderRevenuePanel() {
+    const panel = document.getElementById('owner-revenue-panel');
+    if (!panel) return;
+    if (!owner.loaded.revenue) {
+      panel.innerHTML = `<div class="empty-state">${esc(t('loading'))}</div>`;
+      window.Api.ownerGetRevenue(owner.revenueMonth)
+        .then((data) => {
+          owner.revenue = data;
+          owner.loaded.revenue = true;
+          renderRevenuePanel();
+        })
+        .catch((err) => {
+          panel.innerHTML = `<div class="empty-state">${esc(err.message || t('error_generic'))}</div>`;
+        });
+      return;
+    }
+
+    const r = owner.revenue || {};
+    const s = r.summary || {
+      total_orders: 0,
+      cancelled_orders: 0,
+      total_packs_sold: 0,
+      total_revenue: 0,
+      collected_revenue: 0,
+      pending_revenue: 0
+    };
+    const months = r.months || [];
+    const monthOptions = [
+      `<option value="all" ${owner.revenueMonth === 'all' ? 'selected' : ''}>All Time</option>`,
+      ...months.map((m) => `<option value="${esc(m)}" ${owner.revenueMonth === m ? 'selected' : ''}>${esc(m)}</option>`)
+    ].join('');
+
+    const best = r.bestseller;
+    const bestHtml = best
+      ? `<div class="admin-card" style="background:var(--primary-soft);border-color:rgba(30,70,49,0.22);">
+           <strong>🏆 Top Bestseller</strong>
+           <div style="font-size:0.9rem;margin-top:2px;">
+             <strong>${esc(best.product_name_en)} (${esc(best.weight)})</strong> — ${esc(best.packs_sold)} packs • <strong>₹${esc(best.revenue)}</strong>
+           </div>
+         </div>`
+      : '';
+
+    const catRows = (r.by_category || []).length === 0
+      ? `<div class="empty-state" style="padding:10px 0;">No sales yet for this period.</div>`
+      : (r.by_category || [])
+          .map(
+            (c) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px dashed var(--border);font-size:0.86rem;">
+              <div>
+                <strong style="text-transform:capitalize;">${esc(c.category)}</strong>
+                <div style="font-size:0.76rem;color:var(--muted);">${esc(c.orders_count)} orders • ${esc(c.packs_sold)} packs sold</div>
+              </div>
+              <strong style="color:var(--primary);">₹${esc(c.revenue)}</strong>
+            </div>`
+          )
+          .join('');
+
+    const prodRows = (r.by_product || []).length === 0
+      ? `<div class="empty-state" style="padding:10px 0;">No items sold yet.</div>`
+      : (r.by_product || [])
+          .map(
+            (p) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px dashed var(--border);font-size:0.86rem;">
+              <div>
+                <strong>${esc(p.product_name_en)}</strong> <span class="status-chip chip-confirmed" style="font-size:0.7rem;">${esc(p.weight)}</span>
+                <div style="font-size:0.76rem;color:var(--muted);text-transform:capitalize;">${esc(p.category)} • ${esc(p.packs_sold)} packs sold</div>
+              </div>
+              <strong style="color:var(--primary);">₹${esc(p.revenue)}</strong>
+            </div>`
+          )
+          .join('');
+
+    panel.innerHTML = `
+      <div class="owner-filter-row" style="margin-bottom:10px;">
+        <label for="owner-revenue-month">Month</label>
+        <select id="owner-revenue-month" class="select">${monthOptions}</select>
+      </div>
+
+      <div class="kpi-strip" style="margin-bottom:10px;">
+        <div class="kpi-tile">
+          <div class="kpi-value">₹${esc(s.total_revenue)}</div>
+          <div class="kpi-label">Total Revenue</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-value" style="color:var(--success);">₹${esc(s.collected_revenue)}</div>
+          <div class="kpi-label">Collected</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-value" style="color:var(--warning);">₹${esc(s.pending_revenue)}</div>
+          <div class="kpi-label">Pending</div>
+        </div>
+      </div>
+
+      <div class="kpi-strip" style="margin-bottom:10px;">
+        <div class="kpi-tile">
+          <div class="kpi-value">${esc(s.total_orders)}</div>
+          <div class="kpi-label">Orders</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-value">${esc(s.total_packs_sold)}</div>
+          <div class="kpi-label">Packs Sold</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-value">${esc(s.cancelled_orders)}</div>
+          <div class="kpi-label">Cancelled</div>
+        </div>
+      </div>
+
+      ${bestHtml}
+
+      <div class="admin-card" style="margin-top:10px;">
+        <strong>📦 By Category</strong>
+        <div>${catRows}</div>
+      </div>
+
+      <div class="admin-card" style="margin-top:10px;">
+        <strong>🌾 By Product &amp; Weight</strong>
+        <div>${prodRows}</div>
       </div>
     `;
   }
@@ -843,6 +968,12 @@
   });
 
   document.addEventListener('change', (e) => {
+    if (e.target.id === 'owner-revenue-month') {
+      owner.revenueMonth = e.target.value;
+      owner.loaded.revenue = false;
+      renderRevenuePanel();
+      return;
+    }
     if (e.target.id === 'owner-app-filter') {
       owner.appFilter = e.target.value;
       owner.loaded.applications = false;

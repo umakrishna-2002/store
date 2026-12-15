@@ -135,7 +135,10 @@
     const headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
-    if (auth) {
+    const isOwnerAdmin = pinType === 'admin' && getUser()?.role === 'owner' && Boolean(getSession());
+    const useAuth = auth || isOwnerAdmin;
+
+    if (useAuth) {
       let session = getSession();
       if (session && session.refresh_token && isSessionExpiringSoon(session)) {
         const refreshed = await refreshAccessToken().catch(() => null);
@@ -148,7 +151,7 @@
         headers.Authorization = `Bearer ${session.access_token}`;
       }
     }
-    if (pinType === 'admin') headers['x-admin-pin'] = getAdminPin();
+    if (pinType === 'admin' && !isOwnerAdmin) headers['x-admin-pin'] = getAdminPin();
     if (pinType === 'delivery') headers['x-delivery-pin'] = getDeliveryPin();
 
     const send = async () => {
@@ -335,6 +338,8 @@
       }),
     // Main Owner
     ownerGetSummary: () => request('/api/account/owner/summary', { auth: true }),
+    ownerGetRevenue: (month = 'all') =>
+      request(`/api/account/owner/revenue?month=${encodeURIComponent(month)}`, { auth: true }),
     ownerGetApplications: (status = 'pending') =>
       request(`/api/account/owner/applications?status=${encodeURIComponent(status)}`, { auth: true }),
     ownerReviewApplication: (id, decision, reason) =>

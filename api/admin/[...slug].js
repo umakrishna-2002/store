@@ -1,5 +1,5 @@
 const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/supabase');
-const { parseBody } = require('../_lib/auth');
+const { parseBody, requireAccount } = require('../_lib/auth');
 const { requirePin } = require('../_lib/pin');
 const { mapOrderRpcError } = require('../_lib/orders');
 const { isPushConfigured } = require('../_lib/push');
@@ -49,7 +49,11 @@ function getSlugParts(req) {
  *  - GET    /api/admin/revenue
  */
 module.exports = async function handler(req, res) {
-  if (!requirePin(req, res, { headerName: 'x-admin-pin', envName: 'ADMIN_PIN', label: 'Admin' })) {
+  const hasBearer = /^Bearer\s+.+/i.test(req.headers.authorization || req.headers.Authorization || '');
+  if (hasBearer) {
+    const ownerAuth = await requireAccount(req, res, { roles: ['owner'], statuses: ['active'] });
+    if (!ownerAuth) return;
+  } else if (!requirePin(req, res, { headerName: 'x-admin-pin', envName: 'ADMIN_PIN', label: 'Admin' })) {
     return;
   }
 
