@@ -26,6 +26,9 @@
     }
   ],
   "rewrites": [
+    { "source": "/api/admin/(.*)", "destination": "/api/admin/[...slug]" },
+    { "source": "/api/delivery/(.*)", "destination": "/api/delivery/[...slug]" },
+    { "source": "/api/account/(.*)", "destination": "/api/account/[...slug]" },
     { "source": "/api/(.*)", "destination": "/api/$1" }
   ]
 }
