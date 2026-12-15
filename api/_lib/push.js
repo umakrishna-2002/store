@@ -55,6 +55,7 @@ async function sendNewOrderNotification(admin, order) {
             payload
           );
         } catch (err) {
+          console.error('Push send failed for sub', sub.id, err?.statusCode, err?.body || err?.message || err);
           if (err && (err.statusCode === 404 || err.statusCode === 410)) {
             await admin.from('push_subscriptions').delete().eq('id', sub.id);
           }
