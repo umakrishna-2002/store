@@ -371,6 +371,9 @@
     createOrder: (payload) => request('/api/orders/create', { method: 'POST', body: payload, auth: true }),
     verifyPayment: (payload) => request('/api/payments/verify', { method: 'POST', body: payload, auth: true }),
     cancelOrder: (order_id) => request('/api/orders/cancel', { method: 'POST', body: { order_id }, auth: true }),
+    getCustomerPush: () => request('/api/account/push', { auth: true }),
+    saveCustomerPush: (payload) => request('/api/account/push', { method: 'POST', body: payload, auth: true }),
+    deleteCustomerPush: (payload = {}) => request('/api/account/push', { method: 'DELETE', body: payload, auth: true }),
     // Admin (PIN)
     adminGetOrders: (status = 'all') => request(`/api/admin/orders?status=${encodeURIComponent(status)}`, { pinType: 'admin' }),
     adminUpdateOrder: (id, payload) => request(`/api/admin/orders/${id}`, { method: 'PATCH', body: payload, pinType: 'admin' }),

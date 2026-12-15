@@ -637,6 +637,116 @@
     return area ? pick(area, 'name') : o.areaName;
   }
 
+  const customerPushState = {
+    loaded: false,
+    configured: false,
+    vapidKey: null,
+    subscribed: false,
+    busy: false
+  };
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const out = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i += 1) out[i] = rawData.charCodeAt(i);
+    return out;
+  }
+
+  async function loadCustomerPush() {
+    if (!canShop() || !window.Api || !window.Api.getCustomerPush) return;
+    try {
+      const data = await window.Api.getCustomerPush();
+      customerPushState.loaded = true;
+      customerPushState.configured = Boolean(data.configured);
+      customerPushState.vapidKey = data.vapid_public_key || null;
+      customerPushState.subscribed = Boolean(data.subscribed);
+    } catch (_) {
+      customerPushState.loaded = true;
+      customerPushState.configured = false;
+    }
+  }
+
+  function renderCustomerPushCard() {
+    if (!customerPushState.loaded || !customerPushState.configured) return '';
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return '';
+
+    if (customerPushState.subscribed) {
+      return `
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;background:var(--surface-alt, #f4f8f4);">
+          <div style="font-size:0.86rem;">
+            <strong>🔔 Order updates ON</strong>
+            <div style="font-size:0.76rem;color:var(--muted);">You'll be notified when your order is Packed, Out for Delivery, or Delivered.</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-customer-push-disable ${customerPushState.busy ? 'disabled' : ''}>Turn Off</button>
+        </div>`;
+    }
+    return `
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;">
+        <div style="font-size:0.86rem;">
+          <strong>🔔 Get Order Updates</strong>
+          <div style="font-size:0.76rem;color:var(--muted);">Get instant alerts on your phone when your order status changes.</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-customer-push-enable ${customerPushState.busy ? 'disabled' : ''}>Enable</button>
+      </div>`;
+  }
+
+  async function enableCustomerPush() {
+    if (customerPushState.busy || !customerPushState.vapidKey) return;
+    customerPushState.busy = true;
+    renderOrders();
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        toast('Please allow notifications in your browser settings.');
+        return;
+      }
+      const reg = await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(customerPushState.vapidKey)
+        });
+      }
+      await window.Api.saveCustomerPush({ subscription: sub.toJSON() });
+      customerPushState.subscribed = true;
+      toast('🔔 Order updates enabled!');
+    } catch (err) {
+      toast(err.message || 'Could not enable notifications.');
+    } finally {
+      customerPushState.busy = false;
+      renderOrders();
+    }
+  }
+
+  async function disableCustomerPush() {
+    if (customerPushState.busy) return;
+    customerPushState.busy = true;
+    renderOrders();
+    try {
+      let endpoint = '';
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+        const sub = reg ? await reg.pushManager.getSubscription() : null;
+        if (sub) {
+          endpoint = sub.endpoint;
+          await sub.unsubscribe().catch(() => {});
+        }
+      }
+      await window.Api.deleteCustomerPush(endpoint ? { endpoint } : {});
+      customerPushState.subscribed = false;
+      toast('Order updates turned off.');
+    } catch (err) {
+      toast(err.message || 'Could not turn off notifications.');
+    } finally {
+      customerPushState.busy = false;
+      renderOrders();
+    }
+  }
+
   function renderOrders() {
     if (!ordersList) return;
 
@@ -669,13 +779,17 @@
       (o) => !q || o.code.toLowerCase().includes(q) || o.phone.includes(q)
     );
 
+    const pushBanner = renderCustomerPushCard();
+
     if (list.length === 0) {
-      ordersList.innerHTML = `<div class="empty-state">${esc(t('no_orders'))}</div>`;
+      ordersList.innerHTML = `${pushBanner}<div class="empty-state">${esc(t('no_orders'))}</div>`;
       return;
     }
 
-    ordersList.innerHTML = list
-      .map((o) => {
+    ordersList.innerHTML =
+      pushBanner +
+      list
+        .map((o) => {
         const areaName = orderAreaName(o);
         const itemsText = o.items.map((it) => `${pick(it, 'name')} (${it.weight}) × ${it.qty}`).join(', ');
         const payLabel = paymentLabel(o);
@@ -724,7 +838,7 @@
   async function refreshOrders() {
     renderOrders();
     if (!canShop()) return;
-    await window.Api.loadMyOrders();
+    await Promise.all([window.Api.loadMyOrders(), loadCustomerPush()]);
     renderOrders();
     if (window.App && window.App.getRole && document.getElementById('view-profile')?.classList.contains('active')) {
       renderProfile();
@@ -840,6 +954,14 @@
   });
 
   ordersList.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-customer-push-enable]')) {
+      enableCustomerPush();
+      return;
+    }
+    if (e.target.closest('[data-customer-push-disable]')) {
+      disableCustomerPush();
+      return;
+    }
     if (e.target.closest('[data-orders-login]')) {
       if (window.App) window.App.openAuthModal('login');
       return;

@@ -16,6 +16,7 @@ const {
   hashResetCode,
   RESET_CODE_TTL_MS
 } = require('../_lib/security');
+const { isPushConfigured } = require('../_lib/push');
 
 const MIN = 60 * 1000;
 const SERVER_ERROR = 'Something went wrong. Please try again.';
@@ -113,6 +114,71 @@ module.exports = async function handler(req, res) {
   try {
     const parts = getSlugParts(req);
     const [section, resource, id, sub] = parts;
+
+    if (section === 'push' && parts.length === 1) {
+      const auth = await requireAccount(req, res);
+      if (!auth) return;
+      const admin = getAdminSupabase();
+
+      if (req.method === 'GET') {
+        const { data, error } = await admin
+          .from('push_subscriptions')
+          .select('id, endpoint')
+          .eq('user_id', auth.user.id);
+        if (error) {
+          console.error('Failed to load customer push status:', error.message);
+          return sendJson(res, 500, { error: 'Failed to load notification status.' });
+        }
+        return sendJson(res, 200, {
+          configured: isPushConfigured(),
+          vapid_public_key: process.env.VAPID_PUBLIC_KEY || null,
+          subscribed: (data || []).length > 0
+        });
+      }
+
+      if (req.method === 'POST') {
+        const body = parseBody(req);
+        const sub = body.subscription || {};
+        const endpoint = String(sub.endpoint || '').trim();
+        const p256dh = String(sub.keys?.p256dh || '').trim();
+        const authKey = String(sub.keys?.auth || '').trim();
+        if (!endpoint || !p256dh || !authKey) {
+          return sendJson(res, 400, { error: 'Valid browser push subscription is required.' });
+        }
+        const { error } = await admin
+          .from('push_subscriptions')
+          .upsert(
+            {
+              user_id: auth.user.id,
+              label: auth.user.name || 'Customer Phone',
+              endpoint,
+              p256dh,
+              auth: authKey
+            },
+            { onConflict: 'endpoint' }
+          );
+        if (error) {
+          console.error('Failed to save customer push subscription:', error.message);
+          return sendJson(res, 400, { error: 'Failed to enable order notifications.' });
+        }
+        return sendJson(res, 201, { subscribed: true });
+      }
+
+      if (req.method === 'DELETE') {
+        const body = parseBody(req);
+        const endpoint = String(body.endpoint || '').trim();
+        let query = admin.from('push_subscriptions').delete().eq('user_id', auth.user.id);
+        if (endpoint) query = query.eq('endpoint', endpoint);
+        const { error } = await query;
+        if (error) {
+          console.error('Failed to remove customer push subscription:', error.message);
+          return sendJson(res, 400, { error: 'Failed to turn off notifications.' });
+        }
+        return sendJson(res, 200, { subscribed: false });
+      }
+
+      return methodNotAllowed(res, 'GET, POST, DELETE');
+    }
 
     if (section === 'me' && parts.length === 1) {
       if (req.method !== 'GET') return methodNotAllowed(res, 'GET');

@@ -2,7 +2,7 @@ const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/sup
 const { parseBody, requireAccount } = require('../_lib/auth');
 const { requirePin } = require('../_lib/pin');
 const { mapOrderRpcError } = require('../_lib/orders');
-const { isPushConfigured } = require('../_lib/push');
+const { isPushConfigured, sendOrderStatusNotification } = require('../_lib/push');
 
 const MAX_PUSH_DEVICES = 3;
 
@@ -158,6 +158,7 @@ module.exports = async function handler(req, res) {
             const mapped = mapOrderRpcError(cancelErr);
             return sendJson(res, mapped.status, mapped.body);
           }
+          await sendOrderStatusNotification(admin, cancelled);
           return sendJson(res, 200, { order: cancelled });
         }
 
@@ -188,6 +189,9 @@ module.exports = async function handler(req, res) {
       }
       if (!data) {
         return sendJson(res, 409, { error: 'Order was changed by someone else. Please refresh.' });
+      }
+      if (updates.status) {
+        await sendOrderStatusNotification(admin, data);
       }
       return sendJson(res, 200, { order: data });
     }
@@ -401,6 +405,7 @@ module.exports = async function handler(req, res) {
       const { data, error } = await admin
         .from('push_subscriptions')
         .select('id, label, created_at')
+        .is('user_id', null)
         .order('created_at', { ascending: true });
       if (error) {
         console.error('Failed to load push subscriptions', error.message);
@@ -428,7 +433,8 @@ module.exports = async function handler(req, res) {
 
       const { data: existingList } = await admin
         .from('push_subscriptions')
-        .select('id, endpoint');
+        .select('id, endpoint')
+        .is('user_id', null);
       const alreadyExists = (existingList || []).some((row) => row.endpoint === endpoint);
       if (!alreadyExists && (existingList || []).length >= MAX_PUSH_DEVICES) {
         return sendJson(res, 409, {
@@ -438,7 +444,7 @@ module.exports = async function handler(req, res) {
 
       const { data, error } = await admin
         .from('push_subscriptions')
-        .upsert({ label, endpoint, p256dh, auth }, { onConflict: 'endpoint' })
+        .upsert({ user_id: null, label, endpoint, p256dh, auth }, { onConflict: 'endpoint' })
         .select('id, label, created_at')
         .single();
       if (error) {
@@ -450,7 +456,11 @@ module.exports = async function handler(req, res) {
 
     // 11. DELETE /api/admin/push/[id] — remove an alert device
     if (resource === 'push' && idParam && req.method === 'DELETE') {
-      const { error } = await admin.from('push_subscriptions').delete().eq('id', idParam);
+      const { error } = await admin
+        .from('push_subscriptions')
+        .delete()
+        .eq('id', idParam)
+        .is('user_id', null);
       if (error) {
         console.error('Failed to delete push subscription', error.message);
         return sendJson(res, 400, { error: 'Failed to remove alert device' });

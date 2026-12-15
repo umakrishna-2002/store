@@ -700,17 +700,23 @@ CREATE INDEX IF NOT EXISTS idx_auth_events_created ON public.auth_events (create
 
 
 -- ============================================================
--- PART 7: Admin Web Push Notification Subscriptions (up to 3 devices)
+-- PART 7: Web Push Notification Subscriptions (Admin + Customers)
+--   user_id IS NULL  → Admin / Store alert device (max 3)
+--   user_id NOT NULL → Customer device for order status updates
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS public.push_subscriptions (
   id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id    uuid REFERENCES public.users(id) ON DELETE CASCADE,
   label      text NOT NULL DEFAULT 'Admin Phone',
   endpoint   text NOT NULL UNIQUE,
   p256dh     text NOT NULL,
   auth       text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user_id
+  ON public.push_subscriptions (user_id);
 
 ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.push_subscriptions FROM anon, authenticated;
