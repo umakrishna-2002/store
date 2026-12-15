@@ -12,6 +12,7 @@
     "@playwright/test": "^1.51.0"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0"
+    "@supabase/supabase-js": "^2.120.0",
+    "web-push": "^4.0.0"
   }
 }

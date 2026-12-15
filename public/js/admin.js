@@ -145,6 +145,69 @@
     return true;
   }
 
+  let pushState = { loaded: false, configured: false, vapidKey: null, max: 3, list: [] };
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    return Uint8Array.from(raw, (ch) => ch.charCodeAt(0));
+  }
+
+  async function loadPushDevices() {
+    if (!window.Api || !window.Api.adminGetPush) return;
+    try {
+      const data = await window.Api.adminGetPush();
+      pushState = {
+        loaded: true,
+        configured: Boolean(data.configured),
+        vapidKey: data.vapid_public_key || null,
+        max: data.max_devices || 3,
+        list: data.subscriptions || []
+      };
+    } catch (_) {
+      pushState.loaded = true;
+    }
+  }
+
+  function renderPushCard() {
+    if (!pushState.loaded) return '';
+    const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    const listHtml =
+      pushState.list.length === 0
+        ? `<div style="font-size:0.8rem;color:var(--muted);">No alert phones added yet.</div>`
+        : pushState.list
+            .map(
+              (sub) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--border);font-size:0.84rem;">
+                <span>📱 <strong>${esc(sub.label)}</strong></span>
+                <button class="btn btn-danger-outline btn-xs" data-remove-push="${esc(sub.id)}" type="button">Remove</button>
+              </div>`
+            )
+            .join('');
+
+    const canAdd = supported && pushState.configured && pushState.list.length < pushState.max;
+    const addHtml = !supported
+      ? `<div style="font-size:0.78rem;color:var(--muted);">Push notifications are not supported in this browser.</div>`
+      : !pushState.configured
+        ? `<div style="font-size:0.78rem;color:var(--muted);">Add VAPID keys in Vercel to enable phone alerts.</div>`
+        : canAdd
+          ? `
+            <form id="admin-push-form" style="display:flex;gap:6px;margin-top:6px;">
+              <input class="input" name="label" type="text" maxlength="60" placeholder="Name / Phone (e.g. Owner - 98480...)" required style="flex:1;" />
+              <button class="btn btn-primary btn-sm" type="submit">🔔 Enable</button>
+            </form>`
+          : `<div style="font-size:0.78rem;color:var(--muted);">All ${pushState.max} slots used. Remove a device to replace it.</div>`;
+
+    return `
+      <div class="admin-card" style="margin-bottom:10px;">
+        <strong>🔔 Order Alert Phones (${pushState.list.length}/${pushState.max})</strong>
+        <div>${listHtml}</div>
+        ${addHtml}
+      </div>
+    `;
+  }
+
   async function refreshCatalog() {
     await window.Api.loadCatalog({ fresh: true });
     renderKpiStrip();
@@ -158,6 +221,7 @@
     if (!isUnlocked()) return;
     const ok = await loadOrders();
     if (!ok) return;
+    await loadPushDevices();
     render();
     await refreshCatalog();
   }
@@ -310,7 +374,57 @@
             })
             .join('')}</div>`;
 
-    ordersPanel.innerHTML = filterHtml + cardsHtml;
+    ordersPanel.innerHTML = renderPushCard() + filterHtml + cardsHtml;
+
+    const pushForm = document.getElementById('admin-push-form');
+    if (pushForm) {
+      pushForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const label = String(new FormData(pushForm).get('label') || '').trim();
+        if (!label || !pushState.vapidKey) return;
+        const btn = pushForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          const perm = await Notification.requestPermission();
+          if (perm !== 'granted') {
+            if (window.App) window.App.showToast('Please allow notifications in browser settings');
+            return;
+          }
+          const reg = await navigator.serviceWorker.register('/sw.js');
+          await navigator.serviceWorker.ready;
+          let sub = await reg.pushManager.getSubscription();
+          if (!sub) {
+            sub = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(pushState.vapidKey)
+            });
+          }
+          await window.Api.adminSavePush({ label, subscription: sub.toJSON() });
+          await loadPushDevices();
+          renderOrdersTab();
+          if (window.App) window.App.showToast(`Order alerts enabled for ${label}!`);
+        } catch (err) {
+          if (window.App) window.App.showToast(err.message || 'Could not enable notifications');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    ordersPanel.querySelectorAll('[data-remove-push]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await window.Api.adminDeletePush(Number(btn.dataset.removePush));
+          await loadPushDevices();
+          renderOrdersTab();
+          if (window.App) window.App.showToast('Alert device removed');
+        } catch (err) {
+          if (window.App) window.App.showToast(err.message || 'Could not remove device');
+          btn.disabled = false;
+        }
+      });
+    });
   }
 
   ordersPanel.addEventListener('click', async (e) => {

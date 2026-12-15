@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/supabase');
 const { requireCustomer, parseBody, normalizePhone } = require('../_lib/auth');
 const { mapOrderRpcError } = require('../_lib/orders');
+const { sendNewOrderNotification } = require('../_lib/push');
 
 const FREE_DELIVERY_THRESHOLD = 500;
 const FLAT_DELIVERY_FEE = 40;
@@ -219,6 +220,9 @@ module.exports = async function handler(req, res) {
       .from('order_items')
       .select('*')
       .eq('order_id', order.id);
+
+    // Notify subscribed admin phones (best-effort, never blocks order response)
+    await sendNewOrderNotification(admin, order);
 
     return sendJson(res, 201, {
       order,

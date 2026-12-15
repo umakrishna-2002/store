@@ -375,6 +375,9 @@
     adminCreateArea: (payload) => request('/api/admin/areas', { method: 'POST', body: payload, pinType: 'admin' }),
     adminDeleteArea: (id) => request(`/api/admin/areas/${id}`, { method: 'DELETE', pinType: 'admin' }),
     adminGetRevenue: () => request('/api/admin/revenue', { pinType: 'admin' }),
+    adminGetPush: () => request('/api/admin/push', { pinType: 'admin' }),
+    adminSavePush: (payload) => request('/api/admin/push', { method: 'POST', body: payload, pinType: 'admin' }),
+    adminDeletePush: (id) => request(`/api/admin/push/${id}`, { method: 'DELETE', pinType: 'admin' }),
     // Delivery (PIN)
     deliveryGetOrders: () => request('/api/delivery/orders', { pinType: 'delivery' }),
     deliveryMarkDelivered: (id) => request(`/api/delivery/orders/${id}/deliver`, { method: 'PATCH', pinType: 'delivery' })

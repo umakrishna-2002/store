@@ -697,3 +697,23 @@ REVOKE ALL ON SEQUENCE public.shop_owner_applications_id_seq,
 -- 6g. Rate-limit events only matter for about an hour. The API deletes rows
 --     older than 2 days now and then; this index keeps that delete cheap.
 CREATE INDEX IF NOT EXISTS idx_auth_events_created ON public.auth_events (created_at);
+
+
+-- ============================================================
+-- PART 7: Admin Web Push Notification Subscriptions (up to 3 devices)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.push_subscriptions (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  label      text NOT NULL DEFAULT 'Admin Phone',
+  endpoint   text NOT NULL UNIQUE,
+  p256dh     text NOT NULL,
+  auth       text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.push_subscriptions FROM anon, authenticated;
+REVOKE ALL ON SEQUENCE public.push_subscriptions_id_seq FROM anon, authenticated;
+GRANT ALL ON public.push_subscriptions TO service_role;
+GRANT ALL ON SEQUENCE public.push_subscriptions_id_seq TO service_role;

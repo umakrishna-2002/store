@@ -2,6 +2,9 @@ const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/sup
 const { parseBody } = require('../_lib/auth');
 const { requirePin } = require('../_lib/pin');
 const { mapOrderRpcError } = require('../_lib/orders');
+const { isPushConfigured } = require('../_lib/push');
+
+const MAX_PUSH_DEVICES = 3;
 
 // Target status -> statuses it may be reached from (admin side).
 const ORDER_TRANSITIONS = {
@@ -387,6 +390,68 @@ module.exports = async function handler(req, res) {
         return sendJson(res, 500, { error: 'Failed to load revenue report' });
       }
       return sendJson(res, 200, { revenue: data || [] });
+    }
+
+    // 9. GET /api/admin/push — list up to 3 subscribed admin devices + VAPID public key
+    if (resource === 'push' && !idParam && req.method === 'GET') {
+      const { data, error } = await admin
+        .from('push_subscriptions')
+        .select('id, label, created_at')
+        .order('created_at', { ascending: true });
+      if (error) {
+        console.error('Failed to load push subscriptions', error.message);
+        return sendJson(res, 500, { error: 'Failed to load alert devices' });
+      }
+      return sendJson(res, 200, {
+        configured: isPushConfigured(),
+        vapid_public_key: process.env.VAPID_PUBLIC_KEY || null,
+        max_devices: MAX_PUSH_DEVICES,
+        subscriptions: data || []
+      });
+    }
+
+    // 10. POST /api/admin/push — register this phone/browser (max 3 devices)
+    if (resource === 'push' && !idParam && req.method === 'POST') {
+      const body = parseBody(req);
+      const label = String(body.label || 'Admin Phone').trim().slice(0, 60) || 'Admin Phone';
+      const sub = body.subscription || {};
+      const endpoint = String(sub.endpoint || '').trim();
+      const p256dh = String(sub.keys?.p256dh || '').trim();
+      const auth = String(sub.keys?.auth || '').trim();
+      if (!endpoint || !p256dh || !auth) {
+        return sendJson(res, 400, { error: 'Valid browser push subscription is required.' });
+      }
+
+      const { data: existingList } = await admin
+        .from('push_subscriptions')
+        .select('id, endpoint');
+      const alreadyExists = (existingList || []).some((row) => row.endpoint === endpoint);
+      if (!alreadyExists && (existingList || []).length >= MAX_PUSH_DEVICES) {
+        return sendJson(res, 409, {
+          error: `Maximum ${MAX_PUSH_DEVICES} alert devices reached. Remove one first to add a new device.`
+        });
+      }
+
+      const { data, error } = await admin
+        .from('push_subscriptions')
+        .upsert({ label, endpoint, p256dh, auth }, { onConflict: 'endpoint' })
+        .select('id, label, created_at')
+        .single();
+      if (error) {
+        console.error('Failed to save push subscription', error.message);
+        return sendJson(res, 400, { error: 'Failed to save alert device' });
+      }
+      return sendJson(res, 201, { subscription: data });
+    }
+
+    // 11. DELETE /api/admin/push/[id] — remove an alert device
+    if (resource === 'push' && idParam && req.method === 'DELETE') {
+      const { error } = await admin.from('push_subscriptions').delete().eq('id', idParam);
+      if (error) {
+        console.error('Failed to delete push subscription', error.message);
+        return sendJson(res, 400, { error: 'Failed to remove alert device' });
+      }
+      return sendJson(res, 200, { deleted: true, id: idParam });
     }
 
     return sendJson(res, 404, { error: 'Admin endpoint not found' });
