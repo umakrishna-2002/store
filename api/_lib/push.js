@@ -1,7 +1,12 @@
-const webpush = require('web-push');
+let webpush = null;
+try {
+  webpush = require('web-push');
+} catch (err) {
+  console.error('web-push unavailable:', err?.message || err);
+}
 
 function isPushConfigured() {
-  return Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+  return Boolean(webpush && process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 }
 
 function configureVapid() {
@@ -44,7 +49,6 @@ async function sendNewOrderNotification(admin, order) {
             payload
           );
         } catch (err) {
-          // Clean up expired / unsubscribed browser endpoints automatically
           if (err && (err.statusCode === 404 || err.statusCode === 410)) {
             await admin.from('push_subscriptions').delete().eq('id', sub.id);
           }
