@@ -134,6 +134,7 @@
       kpis = data.kpis || null;
       ordersStatus = 'ready';
       ordersError = '';
+      await loadPushDevices();
     } catch (err) {
       if (window.Utils.isPinError(err)) {
         lock(t('staff_pin_wrong'));
