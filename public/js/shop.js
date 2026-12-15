@@ -747,7 +747,39 @@
     }
   }
 
+  function renderActiveOrderBanner() {
+    const banner = document.getElementById('active-order-banner');
+    if (!banner) return;
+    if (!canShop()) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      return;
+    }
+    const activeStatuses = ['placed', 'confirmed', 'out_for_delivery'];
+    const activeOrders = (window.Store.orders || []).filter((o) => activeStatuses.includes(o.status));
+    if (activeOrders.length === 0) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      return;
+    }
+    const latest = activeOrders[0];
+    const icon = latest.status === 'out_for_delivery' ? '🚚' : latest.status === 'confirmed' ? '📦' : '🛒';
+    const extra = activeOrders.length > 1 ? ` (+${activeOrders.length - 1} more)` : '';
+    const statusLabel = t('status_' + latest.status);
+    banner.classList.remove('hidden');
+    banner.innerHTML = `
+      <span class="aob-left">
+        <span class="aob-dot" aria-hidden="true"></span>
+        <span class="aob-text">
+          <span class="aob-title">${icon} ${esc(latest.code)} • ${esc(statusLabel)}${esc(extra)}</span>
+          <span class="aob-sub">₹${esc(latest.total)} • Tap to track order</span>
+        </span>
+      </span>
+      <span class="aob-cta">Track →</span>`;
+  }
+
   function renderOrders() {
+    renderActiveOrderBanner();
     if (!ordersList) return;
 
     if (!canShop()) {
@@ -1388,14 +1420,31 @@
     window.Store.clearOrders();
     window.Api.loadFavorites().then(() => {
       renderProducts();
-      if (document.getElementById('view-orders')?.classList.contains('active')) refreshOrders();
+      if (canShop()) {
+        window.Api.loadMyOrders().then(() => {
+          renderActiveOrderBanner();
+          if (document.getElementById('view-orders')?.classList.contains('active')) renderOrders();
+        });
+      } else {
+        renderActiveOrderBanner();
+      }
     });
   });
 
   document.addEventListener('DOMContentLoaded', () => {
+    const activeBanner = document.getElementById('active-order-banner');
+    if (activeBanner) {
+      activeBanner.addEventListener('click', () => {
+        if (window.App && window.App.switchView) window.App.switchView('orders');
+      });
+    }
     renderCategoryPills();
     renderProducts();
     renderCartBar();
+    renderActiveOrderBanner();
+    if (canShop() && window.Api && window.Api.loadMyOrders) {
+      window.Api.loadMyOrders().then(() => renderActiveOrderBanner());
+    }
   });
 
   window.ShopView = {
@@ -1403,6 +1452,7 @@
       renderCategoryPills();
       renderProducts();
       renderCartBar();
+      renderActiveOrderBanner();
     },
     renderCheckout,
     renderOrders,

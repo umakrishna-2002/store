@@ -275,6 +275,67 @@ h1, h2, h3, .brand-title, .sidebar-brand {
   color: var(--primary);
 }
 
+/* Active Order Live Status Bar */
+.active-order-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid #b7dfc4;
+  background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(27, 67, 50, 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.active-order-banner:active {
+  transform: scale(0.99);
+}
+.active-order-banner .aob-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.active-order-banner .aob-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #74c69d;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px rgba(116, 198, 157, 0.35);
+}
+.active-order-banner .aob-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.active-order-banner .aob-title {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.active-order-banner .aob-sub {
+  font-size: 0.75rem;
+  opacity: 0.9;
+}
+.active-order-banner .aob-cta {
+  font-weight: 700;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.18);
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
 /* Promo Strip */
 .promo-strip {
   background: var(--primary-soft);
