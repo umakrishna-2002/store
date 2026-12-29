@@ -21,6 +21,8 @@ const {
 } = require('./_lib/security');
 
 const MIN = 60 * 1000;
+const REFRESH_COOKIE = 'organic_refresh';
+const REFRESH_COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // 30 days (sliding on refresh)
 const SIGNUP_ROLES = ['retailer', 'shop_owner']; // Main Owner can never be chosen in public signup
 const GENERIC_LOGIN_ERROR = 'Invalid phone number or password.';
 const GENERIC_OWNER_ERROR = 'Invalid username or password.';
@@ -29,10 +31,56 @@ const FORGOT_MESSAGE =
   'If an account exists for this number, your request has been sent to the store owner. They will contact you with a reset code.';
 const RESET_FAILED = 'Invalid or expired reset code.';
 
+function isSecureRequest(req) {
+  if (process.env.VERCEL === '1') return true;
+  const proto = String((req && req.headers && req.headers['x-forwarded-proto']) || '').toLowerCase();
+  if (proto === 'https') return true;
+  return Boolean(req && req.socket && req.socket.encrypted);
+}
+
+function buildRefreshCookie(req, value, maxAgeSeconds) {
+  const parts = [
+    `${REFRESH_COOKIE}=${encodeURIComponent(value)}`,
+    'HttpOnly',
+    'Path=/api/auth',
+    'SameSite=Strict',
+    `Max-Age=${maxAgeSeconds}`
+  ];
+  if (isSecureRequest(req)) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function setRefreshCookie(req, res, refreshToken) {
+  if (!refreshToken) return;
+  res.setHeader('Set-Cookie', buildRefreshCookie(req, refreshToken, REFRESH_COOKIE_MAX_AGE));
+}
+
+function clearRefreshCookie(req, res) {
+  res.setHeader('Set-Cookie', buildRefreshCookie(req, '', 0));
+}
+
+function readRefreshCookie(req) {
+  const header = String((req && req.headers && req.headers.cookie) || '');
+  if (!header) return '';
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const name = part.slice(0, idx).trim();
+    if (name === REFRESH_COOKIE) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch (_) {
+        return part.slice(idx + 1).trim();
+      }
+    }
+  }
+  return '';
+}
+
+/** Public session returned to JS: short-lived access_token only (refresh_token lives in HttpOnly cookie). */
 function sessionPayload(session) {
   return {
     access_token: session.access_token,
-    refresh_token: session.refresh_token,
     expires_at: session.expires_at
   };
 }
@@ -66,27 +114,34 @@ module.exports = async function handler(req, res) {
     const action = String(body.action || '').toLowerCase();
     const ip = clientIp(req);
 
+    if (action === 'logout') {
+      clearRefreshCookie(req, res);
+      return sendJson(res, 200, { logged_out: true });
+    }
+
     if (action === 'refresh') {
-      const refreshToken = String(body.refresh_token || '').trim();
+      const refreshToken = readRefreshCookie(req) || String(body.refresh_token || '').trim();
       if (!refreshToken) {
-        return sendJson(res, 400, { error: 'refresh_token is required' });
+        return sendJson(res, 401, { error: 'Session expired. Please log in again.' });
       }
       const pub = getPublicSupabase();
       const { data, error } = await pub.auth.refreshSession({ refresh_token: refreshToken });
       if (error || !data.session) {
+        clearRefreshCookie(req, res);
         return sendJson(res, 401, { error: 'Session expired. Please log in again.' });
       }
+      setRefreshCookie(req, res, data.session.refresh_token);
       return sendJson(res, 200, { session: sessionPayload(data.session) });
     }
 
-    if (action === 'signup') return await signup(body, ip, res);
-    if (action === 'login') return await login(body, ip, res);
-    if (action === 'owner_login') return await ownerLogin(body, ip, res);
+    if (action === 'signup') return await signup(req, body, ip, res);
+    if (action === 'login') return await login(req, body, ip, res);
+    if (action === 'owner_login') return await ownerLogin(req, body, ip, res);
     if (action === 'forgot_password') return await forgotPassword(body, ip, res);
     if (action === 'reset_password') return await resetPassword(body, ip, res);
 
     return sendJson(res, 400, {
-      error: 'Invalid action. Use "signup", "login", "owner_login", "forgot_password", "reset_password" or "refresh".'
+      error: 'Invalid action. Use "signup", "login", "owner_login", "forgot_password", "reset_password", "refresh" or "logout".'
     });
   } catch (err) {
     console.error('/api/auth failed:', err && err.message);
@@ -98,7 +153,7 @@ module.exports = async function handler(req, res) {
 /* ------------------------------------------------------------------ */
 /* Sign up: Retailer (active) or Shop Owner (pending approval)        */
 /* ------------------------------------------------------------------ */
-async function signup(body, ip, res) {
+async function signup(req, body, ip, res) {
   const name = cleanName(body.name);
   const phone = normalizePhone(body.phone);
   const email = String(body.email || '').trim().toLowerCase();
@@ -198,6 +253,7 @@ async function signup(body, ip, res) {
   }
 
   const user = await markLoggedIn(admin, profile);
+  setRefreshCookie(req, res, signInData.session.refresh_token);
   return sendJson(res, 201, {
     user,
     route: routeFor(user),
@@ -208,7 +264,7 @@ async function signup(body, ip, res) {
 /* ------------------------------------------------------------------ */
 /* Sign in with phone + password (Retailers & Shop Owners)            */
 /* ------------------------------------------------------------------ */
-async function login(body, ip, res) {
+async function login(req, body, ip, res) {
   const phone = normalizePhone(body.phone);
   const password = String(body.password || '');
 
@@ -249,6 +305,7 @@ async function login(body, ip, res) {
   if (!profile || profile.role === 'owner') return fail();
 
   const user = await markLoggedIn(admin, profile);
+  setRefreshCookie(req, res, signInData.session.refresh_token);
   return sendJson(res, 200, {
     user,
     route: routeFor(user),
@@ -259,7 +316,7 @@ async function login(body, ip, res) {
 /* ------------------------------------------------------------------ */
 /* Main Owner sign in (username + password, env-based bootstrap)      */
 /* ------------------------------------------------------------------ */
-async function ownerLogin(body, ip, res) {
+async function ownerLogin(req, body, ip, res) {
   const username = String(body.username || '').trim().toLowerCase();
   const password = String(body.password || '');
 
@@ -309,6 +366,7 @@ async function ownerLogin(body, ip, res) {
   if (!profile || profile.role !== 'owner') return fail();
 
   const user = await markLoggedIn(admin, profile);
+  setRefreshCookie(req, res, signInData.session.refresh_token);
   return sendJson(res, 200, {
     user,
     route: routeFor(user),

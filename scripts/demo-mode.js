@@ -32,7 +32,7 @@ function isDemoNeeded() {
 /** Call a real /api handler in-process and return { status, body }. */
 async function invoke(file, { method = 'POST', body, slug, token, headers = {} } = {}) {
   const handler = require(path.join(ROOT, file));
-  const reply = { status: 200, body: null };
+  const reply = { status: 200, body: null, headers: {} };
   const req = {
     method,
     headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -41,8 +41,12 @@ async function invoke(file, { method = 'POST', body, slug, token, headers = {} }
     body
   };
   const res = {
-    setHeader() {},
-    getHeader() {},
+    setHeader(name, val) {
+      reply.headers[String(name).toLowerCase()] = val;
+    },
+    getHeader(name) {
+      return reply.headers[String(name).toLowerCase()];
+    },
     status(code) {
       reply.status = code;
       return res;
@@ -278,6 +282,7 @@ async function enableDemoMode({ port }) {
     const slug = m[1];
 
     if (slug === 'welcome') {
+      res.setHeader('Set-Cookie', 'organic_refresh=; HttpOnly; Path=/api/auth; SameSite=Strict; Max-Age=0');
       sendHtml(
         res,
         200,
@@ -288,8 +293,14 @@ async function enableDemoMode({ port }) {
       );
       return true;
     }
-    if (slug === 'store') return sendHtml(res, 200, guestPage('shop')), true;
-    if (slug === 'admin' || slug === 'delivery') return sendHtml(res, 200, guestPage(slug)), true;
+    if (slug === 'store') {
+      res.setHeader('Set-Cookie', 'organic_refresh=; HttpOnly; Path=/api/auth; SameSite=Strict; Max-Age=0');
+      return sendHtml(res, 200, guestPage('shop')), true;
+    }
+    if (slug === 'admin' || slug === 'delivery') {
+      res.setHeader('Set-Cookie', 'organic_refresh=; HttpOnly; Path=/api/auth; SameSite=Strict; Max-Age=0');
+      return sendHtml(res, 200, guestPage(slug)), true;
+    }
 
     let result = null;
     if (slug === 'owner') result = await ownerLogin();
@@ -300,6 +311,9 @@ async function enableDemoMode({ port }) {
       const msg = (result && result.body && result.body.error) || 'Sign in failed';
       sendHtml(res, 500, page('Demo sign-in failed', `<h1>Demo sign-in failed</h1><p>${esc(msg)}</p><p><a href="/demo">Back to demo pages</a></p>`));
       return true;
+    }
+    if (result.headers && result.headers['set-cookie']) {
+      res.setHeader('Set-Cookie', result.headers['set-cookie']);
     }
     sendHtml(res, 200, signInPage(result.body));
     return true;

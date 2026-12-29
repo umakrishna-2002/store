@@ -224,6 +224,7 @@
   }
 
   function logout({ silent = false } = {}) {
+    if (window.Api && window.Api.logoutServer) window.Api.logoutServer();
     if (window.Api && window.Api.clearAuth) window.Api.clearAuth();
     pendingCheckoutAfterAuth = false;
     setAuthUser(null);

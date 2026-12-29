@@ -15,8 +15,15 @@
 
   function setSession(session) {
     try {
-      if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      else localStorage.removeItem(SESSION_KEY);
+      if (session && session.access_token) {
+        // Store only the short-lived access_token + expires_at; refresh_token stays in an HttpOnly cookie.
+        localStorage.setItem(
+          SESSION_KEY,
+          JSON.stringify({ access_token: session.access_token, expires_at: session.expires_at || null })
+        );
+      } else {
+        localStorage.removeItem(SESSION_KEY);
+      }
     } catch (_) {}
   }
 
@@ -88,7 +95,7 @@
     if (refreshInFlight) return refreshInFlight;
 
     const session = getSession();
-    if (!session || !session.refresh_token) return null;
+    if (!session) return null;
 
     // Skip network refresh if another request/tab already rotated the token
     if (failedToken && session.access_token && session.access_token !== failedToken) {
@@ -103,8 +110,9 @@
       try {
         res = await fetch('/api/auth', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'refresh', refresh_token: session.refresh_token })
+          body: JSON.stringify({ action: 'refresh' })
         });
       } catch (_) {
         // Offline / network drop — keep local session intact
@@ -131,6 +139,15 @@
     return refreshInFlight;
   }
 
+  function logoutServer() {
+    return fetch('/api/auth', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' })
+    }).catch(() => {});
+  }
+
   async function request(url, { method = 'GET', body, auth = false, pinType = null } = {}) {
     const headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -140,7 +157,7 @@
 
     if (useAuth) {
       let session = getSession();
-      if (session && session.refresh_token && isSessionExpiringSoon(session)) {
+      if (session && isSessionExpiringSoon(session)) {
         const refreshed = await refreshAccessToken().catch(() => null);
         if (refreshed) {
           headers.Authorization = `Bearer ${refreshed}`;
@@ -158,6 +175,7 @@
       try {
         return await fetch(url, {
           method,
+          credentials: 'same-origin',
           headers,
           body: body !== undefined ? JSON.stringify(body) : undefined
         });
@@ -277,6 +295,7 @@
     getUser,
     setUser,
     clearAuth,
+    logoutServer,
     getAdminPin,
     setAdminPin,
     getDeliveryPin,

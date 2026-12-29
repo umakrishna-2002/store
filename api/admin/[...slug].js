@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { getAdminSupabase, sendJson, describeServerError } = require('../_lib/supabase');
 const { parseBody, requireAccount } = require('../_lib/auth');
 const { requirePin } = require('../_lib/pin');
@@ -5,6 +6,83 @@ const { mapOrderRpcError } = require('../_lib/orders');
 const { isPushConfigured, sendOrderStatusNotification } = require('../_lib/push');
 
 const MAX_PUSH_DEVICES = 3;
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+const DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
+
+function getImageBucket() {
+  return String(process.env.SUPABASE_STORAGE_BUCKET || 'product-image').trim() || 'product-image';
+}
+
+/**
+ * Uploads a base64 product image to Supabase Storage first and returns its public URL.
+ * - Real Supabase: uploads binary JPEG/PNG/WebP to `product-image` bucket and returns public URL.
+ * - Local fake/demo DB (no admin.storage): keeps the data URL so local preview works.
+ * - Regular http(s):// or /images/... URLs pass through unchanged.
+ */
+async function resolveProductImage(admin, rawValue) {
+  const trimmed = String(rawValue || '').trim();
+  if (!trimmed) return { url: null, uploadedPath: null };
+
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) {
+    return { url: trimmed, uploadedPath: null };
+  }
+
+  const match = DATA_IMAGE_RE.exec(trimmed);
+  if (!match) {
+    return { error: 'Only JPEG, PNG, or WebP images are allowed.' };
+  }
+
+  const rawExt = match[1].toLowerCase();
+  const ext = rawExt === 'jpeg' ? 'jpg' : rawExt;
+  const contentType = rawExt === 'jpg' ? 'image/jpeg' : `image/${rawExt}`;
+  const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+
+  if (!buffer.length || buffer.length > MAX_IMAGE_BYTES) {
+    return { error: 'Product image must be under 2 MB.' };
+  }
+
+  // Local demo/test fake client has no storage adapter — preserve data URL locally.
+  if (!admin.storage || typeof admin.storage.from !== 'function') {
+    return { url: trimmed, uploadedPath: null };
+  }
+
+  const bucket = getImageBucket();
+  const filePath = `products/${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+  const { error: uploadErr } = await admin.storage
+    .from(bucket)
+    .upload(filePath, buffer, { contentType, cacheControl: '31536000', upsert: false });
+
+  if (uploadErr) {
+    console.error('Failed to upload product image to storage:', uploadErr.message);
+    return { error: 'Failed to upload product image to storage.' };
+  }
+
+  const { data } = admin.storage.from(bucket).getPublicUrl(filePath);
+  if (!data || !data.publicUrl) {
+    await removeStoredPaths(admin, [filePath]);
+    return { error: 'Failed to generate public URL for product image.' };
+  }
+  return { url: data.publicUrl, uploadedPath: filePath };
+}
+
+function extractBucketPath(imageUrl) {
+  if (!imageUrl || typeof imageUrl !== 'string') return null;
+  const bucket = getImageBucket();
+  const marker = `/storage/v1/object/public/${bucket}/`;
+  const idx = imageUrl.indexOf(marker);
+  if (idx === -1) return null;
+  return decodeURIComponent(imageUrl.slice(idx + marker.length).split('?')[0]) || null;
+}
+
+async function removeStoredPaths(admin, paths) {
+  const clean = (paths || []).filter(Boolean);
+  if (!clean.length || !admin.storage || typeof admin.storage.from !== 'function') return;
+  try {
+    await admin.storage.from(getImageBucket()).remove(clean);
+  } catch (err) {
+    console.error('Best-effort storage cleanup failed:', err && err.message);
+  }
+}
 
 // Target status -> statuses it may be reached from (admin side).
 const ORDER_TRANSITIONS = {
@@ -214,6 +292,11 @@ module.exports = async function handler(req, res) {
         cleanVariants.push(result);
       }
 
+      const resolvedImg = await resolveProductImage(admin, body.image_url);
+      if (resolvedImg.error) {
+        return sendJson(res, 400, { error: resolvedImg.error });
+      }
+
       const { data: product, error: prodErr } = await admin
         .from('products')
         .insert({
@@ -224,13 +307,14 @@ module.exports = async function handler(req, res) {
           category,
           tag_en: body.tag_en ? String(body.tag_en).trim() : null,
           tag_te: body.tag_te ? String(body.tag_te).trim() : null,
-          image_url: body.image_url ? String(body.image_url).trim() : null,
+          image_url: resolvedImg.url,
           in_stock: body.in_stock !== false
         })
         .select('*')
         .single();
 
       if (prodErr || !product) {
+        await removeStoredPaths(admin, [resolvedImg.uploadedPath]);
         console.error('Failed to create product', prodErr?.message);
         return sendJson(res, 400, { error: 'Failed to create product' });
       }
@@ -244,6 +328,7 @@ module.exports = async function handler(req, res) {
 
       if (varErr) {
         await admin.from('products').delete().eq('id', product.id);
+        await removeStoredPaths(admin, [resolvedImg.uploadedPath]);
         console.error('Failed to save product variants', varErr.message);
         return sendJson(res, 400, { error: 'Failed to save product variants' });
       }
@@ -266,7 +351,7 @@ module.exports = async function handler(req, res) {
         prodUpdates.category = body.category.trim().toLowerCase();
         if (!prodUpdates.category) return sendJson(res, 400, { error: 'Category cannot be empty.' });
       }
-      if (typeof body.image_url === 'string') prodUpdates.image_url = body.image_url.trim() || null;
+      const hasImageUpdate = typeof body.image_url === 'string';
       if (typeof body.in_stock === 'boolean') prodUpdates.in_stock = body.in_stock;
 
       let variantId = null;
@@ -293,9 +378,14 @@ module.exports = async function handler(req, res) {
       }
 
       // Check the product (and the pack size, if one is being edited) exist before writing anything.
-      const { data: found, error: findErr } = await admin.from('products').select('id').eq('id', idParam).maybeSingle();
+      const { data: found, error: findErr } = await admin
+        .from('products')
+        .select('id, image_url')
+        .eq('id', idParam)
+        .maybeSingle();
       if (findErr) throw new Error(findErr.message);
       if (!found) return sendJson(res, 404, { error: 'Product not found.' });
+      const previousImageUrl = found.image_url;
       if (variantId) {
         const { data: pack, error: packErr } = await admin
           .from('product_variants')
@@ -307,6 +397,17 @@ module.exports = async function handler(req, res) {
         if (!pack) return sendJson(res, 404, { error: 'This pack size does not belong to the product.' });
       }
 
+      // Upload new image to Storage BEFORE updating the database row.
+      let uploadedPath = null;
+      if (hasImageUpdate) {
+        const resolvedImg = await resolveProductImage(admin, body.image_url);
+        if (resolvedImg.error) {
+          return sendJson(res, 400, { error: resolvedImg.error });
+        }
+        prodUpdates.image_url = resolvedImg.url;
+        uploadedPath = resolvedImg.uploadedPath;
+      }
+
       const { data: product, error: prodErr } = await admin
         .from('products')
         .update(prodUpdates)
@@ -315,10 +416,19 @@ module.exports = async function handler(req, res) {
         .maybeSingle();
 
       if (prodErr) {
+        await removeStoredPaths(admin, [uploadedPath]);
         console.error('Failed to update product', prodErr.message);
         return sendJson(res, 400, { error: 'Failed to update product' });
       }
-      if (!product) return sendJson(res, 404, { error: 'Product not found.' });
+      if (!product) {
+        await removeStoredPaths(admin, [uploadedPath]);
+        return sendJson(res, 404, { error: 'Product not found.' });
+      }
+
+      // Clean up previous stored image if it was replaced or cleared.
+      if (hasImageUpdate && previousImageUrl && previousImageUrl !== prodUpdates.image_url) {
+        await removeStoredPaths(admin, [extractBucketPath(previousImageUrl)]);
+      }
 
       if (variantId && Object.keys(vUpdates).length > 0) {
         const { data: changed, error: varErr } = await admin
@@ -342,10 +452,18 @@ module.exports = async function handler(req, res) {
 
     // 5. DELETE /api/admin/products/[id]
     if (resource === 'products' && idParam && req.method === 'DELETE') {
+      const { data: existing } = await admin
+        .from('products')
+        .select('image_url')
+        .eq('id', idParam)
+        .maybeSingle();
       const { error } = await admin.from('products').delete().eq('id', idParam);
       if (error) {
         console.error('Failed to delete product', error.message);
         return sendJson(res, 400, { error: 'Failed to delete product' });
+      }
+      if (existing && existing.image_url) {
+        await removeStoredPaths(admin, [extractBucketPath(existing.image_url)]);
       }
       return sendJson(res, 200, { deleted: true, id: idParam });
     }
